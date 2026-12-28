@@ -20,8 +20,12 @@ test('chords and their moments are heard in a recording, and the capo is noticed
 });
 test('silence gives no crash', () => expect(runs(transcribe(new Float32Array(RATE * 5))).length).toBeLessThan(3));
 test('a found song becomes three levels with an outline', () => {
-  const s = playable({ id: 'sp:x', title: 'x', artist: 'y', sheet: ['capo:2', '§Verse', 'F#m', 'D', 'F#m', 'D', '§Chorus', 'A'] }); expect(s.full.length).toBe(5); expect(s.capo.full).toBe(2); expect(s.chords[4].part).toBe('Chorus');
+  const s = playable({ id: 'sp:x', title: 'x', artist: 'y', sheet: ['capo:2', '§Verse', 'F#m', 'D', 'F#m', 'D', '§Chorus', 'A'] }, true); expect(s.full.length).toBe(5); expect(s.capo.full).toBe(2); expect(s.chords[4].part).toBe('Chorus');
   for (const k of ['chords', 'notes']) { const o = outline(s[k]); expect(o.map((p) => [p.part, p.chords.length, p.times])).toEqual([['Verse', 2, 2], ['Chorus', 1, 1]]); expect(s[k][o[1].from].part).toBe('Chorus'); }
   const first = s.notes.filter((n) => n.hold === s.chords[0].chord).slice(0, 4); expect(new Set(first.map((n) => n.string)).size).toBe(4);
 });
 test('a loop that stops early is still shown as a loop', () => expect(outline(['Em', 'C', 'G', 'Em', 'C', 'G', 'Em'].map((chord) => ({ chord, part: '' })))).toEqual([{ part: '', from: 0, chords: ['Em', 'C', 'G'], times: 2 }]));
+test('without a capo nothing asks for one, and "as written" keeps the pitch of the recording', () => {
+  const row = { id: 'sp:x', title: 'x', artist: 'y', sheet: ['capo:2', 'Am', 'G', 'C', 'F'] }, a = playable(row, true), b = playable(row, false); expect(a.capo.full).toBe(2); expect(b.capo).toEqual({ notes: 0, chords: 0, full: 0 }); expect(b.full.map((x) => x.chord)).toEqual(['Bm', 'A', 'D', 'G']);
+  expect(b.wantsCapo && b.capoFree).toBe(true); expect(b.lower).toBeLessThanOrEqual(4); expect(playable({ ...row, sheet: ['G', 'C', 'D'] }, false).wantsCapo).toBe(false);
+});

@@ -46,7 +46,7 @@ export async function listen(job, hear, lost) {
   if (ctx.state !== 'running') ctx.resume(); const an = new AnalyserNode(ctx, { fftSize: WINDOW, smoothingTimeConstant: 0 }), src = ctx.createMediaStreamSource(stream), buf = new Float32Array(WINDOW), ear = new Ear(ctx.sampleRate, OPEN); src.connect(an);
   trial.begin(stream, { rate: ctx.sampleRate }); let why, last = 0, deaf = true;
   const id = setInterval(() => {
-    const j = job(), now = performance.now(); if (!j || quietFor() < (j.kind === 'tune' ? 1500 : 500)) { if (!deaf) ear.deafen(); deaf = true; return; } deaf = false; // do not judge the app's own sound
+    const j = job(), now = performance.now(); if (!j || quietFor() < (j.kind === 'tune' ? 1500 : 500)) { if (!deaf) ear.deafen(); deaf = true; return; } if (deaf && j.fresh) ear.reset(); deaf = false; // do not judge the app's own sound
     an.getFloatTimeDomainData(buf); why = null; const r = ear.hear(buf, now, j, trial.on() ? (w) => (why = w) : undefined);
     if (trial.on()) { if (r.struck) trial.log('strum', { level: +r.level.toFixed(4) }); if (r.verdict || now - last > 200) { last = now; trial.log(j.kind, { want: j.want, verdict: r.verdict, level: +r.level.toFixed(4), ...(r.pitch && { hz: +r.pitch.hz.toFixed(2), clarity: +r.pitch.clarity.toFixed(2) }), ...(r.tune && { string: r.tune.string, cents: Math.round(r.tune.cents) }), ...(j.kind === 'chord' && { heard: r.name, capo: j.capo, ...why }) }); } }
     hear(r);

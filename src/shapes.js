@@ -34,10 +34,10 @@ export function shapeOf(name) {
 
 const EASE = { C: 1, D: 1, E: 1, G: 1, A: 1, Am: 1, Em: 0.8, Dm: 1.2, F: 2.2 }, ease = (n) => EASE[n] ?? 5;
 /** Plain major and minor chords in the key with the easiest shapes; the capo brings the pitch back. */
-export function simplify(names) {
+export function simplify(names, highest = 7) {
   const plain = names.map((n) => { const c = read(n); return { root: c.root, kind: ['m', 'm7', 'dim'].includes(c.kind) ? 'm' : '' }; }), used = [...new Map(plain.map((c) => [c.root + c.kind, c])).values()];
-  const cost = (capo) => used.reduce((t, c) => t + ease(nameFrom(c.root - capo, c.kind)), 0) + (capo ? 0.6 + capo * 0.25 : 0);
-  const capo = [0, 1, 2, 3, 4, 5, 6, 7].sort((a, b) => cost(a) - cost(b))[0];
+  const cost = (capo) => used.reduce((t, c) => t + ease(nameFrom(c.root - capo, c.kind)), 0) + (capo ? 0.6 + capo * (highest < 7 ? 1 : 0.25) : 0); // without a capo, moving the song has to be worth it
+  const capo = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => c <= highest).sort((a, b) => cost(a) - cost(b))[0];
   return { capo, chords: plain.map((c) => nameFrom(c.root - capo, c.kind)) };
 }
 /** The chord's root as one note on the low strings, close to the nut. */

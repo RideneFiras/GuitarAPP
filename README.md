@@ -11,7 +11,9 @@ A phone-first guitar companion for people who still own a guitar and have not to
 - A guitar neck drawn in WebGL, with strings you can pull, pluck and strum
 - Songs from your Spotify playlists, a search or a link. The room takes the colour of the cover
 - Choose a song and the app finds out how it goes: it looks up the chart in [Chordonomicon](https://arxiv.org/abs/2410.22046) and listens to the song's public preview, on the device, to work out the chords, their timing and the capo
-- Three levels: picking (note by note with the chord held), easy chords (with a capo when that helps) and the chords as written. Play along moves the neck with the recording
+- Notes fall down the strings to a line and wait until you play the right one. With a recording, each right chord plays the song on to the next change
+- A switch for playing without a capo
+- Three levels: picking (note by note with the chord held), easy chords (with a capo when that helps) and the chords as written. Listen plays it for you
 - Six traditional songs to start with
 - A tuner that listens all the time and follows the peg as you turn it, and playing that follows your guitar: melodies note by note, chords strum by strum
 - Your songs and your place in them are kept on the device, and across devices if you sign in with Google
