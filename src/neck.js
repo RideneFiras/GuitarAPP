@@ -5,7 +5,7 @@ export const fretAt = (n) => SCALE * (1 - 2 ** (-n / 12));
 export const spot = (fret) => (fret ? (fretAt(fret - 1) + fretAt(fret)) / 2 + 0.25 * (fretAt(fret) - fretAt(fret - 1)) : -0.75);
 export const stringX = (n) => 3.5 - n; // string 1 (high E) on the right, as when the neck points up
 
-const SAMPLES = 256, V0 = -4, V1 = 30, FAR = 29, MODES = 6;
+const SAMPLES = 320, V0 = -4, V1 = 46, FAR = 45, MODES = 6;
 
 export class StringBody {
   constructor(n) {
@@ -47,7 +47,7 @@ void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec
 
 const FRAG = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform vec2 res, cam, light; uniform float ppu; uniform sampler2D strs;
+uniform vec2 res, cam, light; uniform vec3 room; uniform float ppu; uniform sampler2D strs;
 uniform vec4 marks[8]; uniform vec4 tint[8]; uniform float fr[16];
 out vec4 o;
 const vec3 MINERAL=vec3(.905,.902,.878), GRAPHITE=vec3(.108,.122,.120), STEEL=vec3(.72,.74,.735);
@@ -65,7 +65,7 @@ void main(){
   float halfW=3.28+.012*max(p.y,0.);
   // chassis
   vec2 g=(px/res-.5); float fall=1.-.13*dot(g+vec2(.32,.42),g+vec2(.32,.42));
-  vec3 c=MINERAL*fall*(1.+.018*(ns(p*48.)-.5));
+  vec3 c=room*(fall+.06)*(1.+.03*(ns(p*48.)-.5));
   float edge=abs(p.x)-halfW;
   // neck casts a shadow on the chassis, down and to the right
   float nsd=max(abs(p.x-.34)-halfW,-(p.y-.1)); c*=1.-.38*(1.-smoothstep(-.1,.75,nsd));
@@ -77,8 +77,8 @@ void main(){
     vec3 b=GRAPHITE*(.62+.72*d)*(1.+.13*(grain-.5)); b+=vec3(.10,.108,.106)*pow(max(dot(n,normalize(L+vec3(0,0,1))),0.),9.)*(1.-.35*length(g-vec2(-.22,-.22)));
     b+=.10*smoothstep(-.10,-.02,edge)*(p.x<0.?1.:.15);
     // inlays at 3, 5, 7
-    for(int k=3;k<8;k+=2){ float m=(fr[k-1]+fr[k])*.5; float r=length(p-vec2(0.,m)); b=mix(b,MINERAL*.72*(.8+.3*d),1.-smoothstep(.21-aa,.21+aa,r)); }
-    for(int k=1;k<14;k++){ float y=p.y-fr[k];
+    for(int k=3;k<13;k+=2){ float m=(fr[k-1]+fr[k])*.5; float r=length(p-vec2(0.,m)); b=mix(b,MINERAL*.72*(.8+.3*d),1.-smoothstep(.21-aa,.21+aa,r)); }
+    for(int k=1;k<16;k++){ float y=p.y-fr[k];
       b*=1.-.55*(1.-smoothstep(0.,.34,abs(y-.16)))*step(0.,y);
       float r=.105, a=1.-smoothstep(r-aa,r+aa,abs(y)); if(a>0.){ float t=clamp(y/r,-1.,1.); vec3 fn=normalize(vec3(p.x*.05,t*.95,sqrt(max(0.,1.-t*t*.9)))); b=mix(b,metal(fn,L,STEEL*.86),a); } }
     c=mix(c,b,cov);
@@ -106,14 +106,14 @@ export class Neck {
   constructor(canvas) {
     this.canvas = canvas; this.strings = [1, 2, 3, 4, 5, 6].map((n) => new StringBody(n));
     this.cam = { x: 0, v: 6, w: 6.9 }; this.vel = { x: 0, v: 0, w: 0 }; this.to = { ...this.cam };
-    this.light = { x: 0, y: 0 }; this.lightTo = { x: 0, y: 0 }; this.marks = [];
+    this.light = { x: 0, y: 0 }; this.lightTo = { x: 0, y: 0 }; this.marks = []; this.room = [0.03, 0.03, 0.03]; this.roomTo = [...this.room];
     const gl = (this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }));
     if (!gl) throw new Error('WebGL2 is not available');
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     gl.useProgram(pr); gl.bindVertexArray(gl.createVertexArray());
-    this.u = Object.fromEntries(['res', 'cam', 'light', 'ppu', 'marks', 'tint', 'fr'].map((k) => [k, gl.getUniformLocation(pr, k)]));
+    this.u = Object.fromEntries(['res', 'cam', 'light', 'ppu', 'marks', 'tint', 'fr', 'room'].map((k) => [k, gl.getUniformLocation(pr, k)]));
     this.data = new Float32Array(SAMPLES * 6 * 4);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
@@ -132,13 +132,14 @@ export class Neck {
   step(dt) {
     for (const k of ['x', 'v', 'w']) { this.vel[k] += ((this.to[k] - this.cam[k]) * 90 - this.vel[k] * 17) * dt; this.cam[k] += this.vel[k] * dt; }
     for (const k of ['x', 'y']) this.light[k] += (this.lightTo[k] - this.light[k]) * Math.min(1, dt * 5);
+    this.room = this.room.map((c, i) => c + (this.roomTo[i] - c) * Math.min(1, dt * 7));
     for (const m of this.marks) { m.rNow = (m.rNow ?? 0) + ((m.r ?? 0) - (m.rNow ?? 0)) * Math.min(1, dt * 14); m.pNow = (m.pNow ?? 0) + ((m.press ?? 0) - (m.pNow ?? 0)) * Math.min(1, dt * 20); m.cNow = m.cNow ? m.cNow.map((c, i) => c + (m.color[i] - c) * Math.min(1, dt * 12)) : [...m.color]; m.aNow = (m.aNow ?? 0) + ((m.alpha ?? 1) - (m.aNow ?? 0)) * Math.min(1, dt * 12); }
     this.strings.forEach((s) => s.step(dt));
   }
   /** False when nothing on screen would change, so the frame can be skipped to save battery. */
   moving() {
     const near = (a, b, e = 0.002) => Math.abs(a - b) < e, { cam, to, vel, light, lightTo } = this;
-    if (this.dirty) return true;
+    if (this.dirty || this.room.some((c, i) => !near(c, this.roomTo[i]))) return true;
     if (['x', 'v', 'w'].some((k) => !near(cam[k], to[k]) || !near(vel[k], 0, 0.01)) || !near(light.x, lightTo.x) || !near(light.y, lightTo.y)) return true;
     if (this.strings.some((s) => s.drag || s.hum > 0.001 || !near(s.bow, s.bowTo) || (s.t < 6 && s.modes[0] !== 0))) return true;
     const sig = this.marks.map((m) => [m.x, m.v, m.r, m.press, m.color]).join(); if (sig !== this.sig) { this.sig = sig; this.rest = 0; }
@@ -152,6 +153,6 @@ export class Neck {
     const m = new Float32Array(32), t = new Float32Array(32);
     this.marks.slice(0, 8).forEach((k, i) => { m.set([k.x, k.v, k.rNow ?? 0, k.pNow ?? 0], i * 4); t.set([...(k.cNow ?? k.color), k.aNow ?? 0], i * 4); });
     gl.uniform2f(u.res, this.canvas.width, this.canvas.height); gl.uniform2f(u.cam, this.cam.x, this.cam.v); gl.uniform2f(u.light, this.light.x, this.light.y);
-    gl.uniform1f(u.ppu, this.ppu * this.dpr); gl.uniform4fv(u.marks, m); gl.uniform4fv(u.tint, t); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform3fv(u.room, this.room); gl.uniform1f(u.ppu, this.ppu * this.dpr); gl.uniform4fv(u.marks, m); gl.uniform4fv(u.tint, t); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

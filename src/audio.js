@@ -38,7 +38,7 @@ export function sound(string, midi, force = 1) {
 
 /** Starts the microphone. Calls onStrum(name or null) once per strum, after it has rung long enough to judge.
  * Calls onPitch({ hz, midi, cents, level }) or onPitch(null) about 40 times a second. */
-export async function listen(onPitch, onStrum) {
+export async function listen(onPitch, onStrum, expect = () => ({})) {
   wake(); session('play-and-record');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const an = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0 }); ctx.createMediaStreamSource(stream).connect(an);
@@ -48,7 +48,7 @@ export async function listen(onPitch, onStrum) {
   const id = setInterval(() => {
     an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; const level = Math.sqrt(e / buf.length), now = performance.now();
     if (quietFor() < 500) judge = 0; else if (strums.feed(level, now)) judge = now;
-    if (judge && now - judge > ring) { wide.getFloatTimeDomainData(long); const c = findChord(long, ctx.sampleRate); if (c || now - judge > ring + 350) { judge = 0; onStrum(c?.name ?? null); } }
+    if (judge && now - judge > ring) { wide.getFloatTimeDomainData(long); const c = findChord(long, ctx.sampleRate, expect()); if (c || now - judge > ring + 350) { judge = 0; onStrum(c?.name ?? null); } }
     const [f, clarity] = level > 0.006 ? det.findPitch(buf, ctx.sampleRate) : [0, 0];
     if (clarity < 0.92 || f < 70 || f > 1000) return onPitch(null);
     const exact = 69 + 12 * Math.log2(f / 440), midi = Math.round(exact); onPitch({ hz: f, midi, cents: (exact - midi) * 100, exact, level });

@@ -15,7 +15,7 @@ export const me = () => user && { name: user.user_metadata?.given_name || user.u
 
 export async function signIn() {
   const nonce = random(), state = random();
-  sessionStorage.again = JSON.stringify({ nonce, state });
+  localStorage.setItem('again-ask', JSON.stringify({ nonce, state })); // an installed iPhone app may lose sessionStorage on the way back
   const hashed = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CLIENT, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: hashed, state, prompt: 'select_account' }));
 }
@@ -25,7 +25,7 @@ export async function start() {
   const back = new URLSearchParams(location.hash.slice(1)), token = back.get('id_token'), failed = back.get('error');
   if (token || failed) {
     history.replaceState(null, '', location.pathname);
-    let sent = {}; try { sent = JSON.parse(sessionStorage.again || '{}'); } catch { /* start again */ } sessionStorage.removeItem('again');
+    let sent = {}; try { sent = JSON.parse(localStorage.getItem('again-ask') || '{}'); } catch { /* start again */ } localStorage.removeItem('again-ask');
     if (failed === 'access_denied') return null;
     if (failed || !sent.state || back.get('state') !== sent.state) throw new Error('sign-in');
     const { data, error } = await (await db()).auth.signInWithIdToken({ provider: 'google', token, nonce: sent.nonce });
@@ -36,9 +36,10 @@ export async function start() {
 }
 export async function signOut() { await (await db()).auth.signOut({ scope: 'local' }); user = null; }
 
-export async function pull() {
-  if (!user) return []; const { data, error } = await (await db()).from('progress').select('song,level,at,finished,played_at'); if (error) throw error; return data;
+const COLUMNS = { progress: 'song,level,at,finished,played_at', songs: 'id,title,artist,cover,url,sheet,removed,updated_at' };
+export async function pull(table) {
+  if (!user) return []; const { data, error } = await (await db()).from(table).select(COLUMNS[table]); if (error) throw error; return data;
 }
-export async function push(rows) {
-  if (!user || !rows.length) return; const { error } = await (await db()).from('progress').upsert(rows.map((r) => ({ ...r, user_id: user.id }))); if (error) throw error;
+export async function push(table, rows) {
+  if (!user || !rows.length) return; const { error } = await (await db()).from(table).upsert(rows.map((r) => ({ ...Object.fromEntries(COLUMNS[table].split(',').map((k) => [k, r[k]])), user_id: user.id }))); if (error) throw error;
 }
