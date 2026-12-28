@@ -2,11 +2,12 @@ import { Neck, fretAt, spot, stringX } from './neck.js';
 import { OPEN, NAMES, sound, wake, listen, quietFor } from './audio.js';
 import { CHORDS, SONGS, levelsOf } from './songs.js';
 import { Sheet } from './sheet.js';
+import * as progress from './progress.js';
+import * as account from './account.js';
 
 const $ = (s) => document.querySelector(s), neck = new Neck($('canvas')), body = document.body;
 const TEAL = [0.17, 0.47, 0.44], HIT = [0.25, 0.62, 0.55], RED = [0.78, 0.29, 0.24], BONE = [0.88, 0.87, 0.83], DIM = [0.36, 0.39, 0.38];
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'], tall = () => neck.H / neck.W > 1.2;
-const store = { get: () => { try { return JSON.parse(localStorage.again || '{}'); } catch { return {}; } }, set: (v) => { try { localStorage.again = JSON.stringify({ ...store.get(), ...v }); } catch { /* private mode */ } } };
 let mode = 'songs', song = SONGS[0], level = 'notes', at = 0, tuned = 6, stopMic = null, busy = false, demo = 0, strummed = new Set();
 
 // One instrument. Each place in the app is somewhere the camera stands.
@@ -32,8 +33,9 @@ function art(s) {
   return `<svg class="art" viewBox="0 0 100 100" aria-hidden="true" style="background:${s.tint}">${[1, 2, 3, 4, 5, 6].map((n) => `<path d="M0 ${8 + n * 12}H100" stroke="#fff" stroke-opacity=".38" stroke-width="${0.8 + n * 0.25}"/>`).join('')}${pts.map(([x, n]) => `<circle cx="${x}" cy="${8 + n * 12}" r="5.4" fill="#fff" stroke="none"/>`).join('')}</svg>`;
 }
 function list() {
-  const last = store.get().last, s = last && SONGS.find((x) => x.id === last.id), steps = s?.[last.level];
-  $('#resume').innerHTML = steps && last.at > 0 ? `<button class="resume" data-resume>${art(s)}<span><b>${s.title}</b><small>${Math.round((last.at / steps.length) * 100)}% played</small></span><em>Resume</em></button>` : '';
+  const last = progress.latest(), s = last && SONGS.find((x) => x.id === last.song), steps = s?.[last.level], who = account.me();
+  $('#me').innerHTML = who ? '<b></b>' : PERSON; if (who) $('#me b').textContent = who.name[0].toUpperCase(); $('#me').setAttribute('aria-label', who ? 'Account' : 'Sign in');
+  $('#resume').innerHTML = steps ? `<button class="resume" data-resume>${art(s)}<span><b>${s.title}</b><small>${Math.round((last.at / steps.length) * 100)}% played</small></span><em>Resume</em></button>` : '';
   $('#rows').innerHTML = SONGS.map((x) => `<button class="row" data-song="${x.id}">${art(x)}<span><b>${x.title}</b><small>${x.by}</small></span></button>`).join('');
 }
 function open(s) {
@@ -44,15 +46,38 @@ function open(s) {
   $('#list').hidden = true; $('#detail').hidden = false;
   sheet.fit($('.acts').getBoundingClientRect().bottom - $('#sheet').getBoundingClientRect().top + innerHeight - $('.tabs').offsetTop + 16); sheet.to('half');
 }
+const PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1-3.6 3.8-5.2 7-5.2s6 1.6 7 5.2"/></svg>';
+function showAccount(note = '') {
+  const who = account.me(), d = $('#detail');
+  d.innerHTML = `<button class="nav" data-list><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Songs</button><h2 class="big"></h2><p class="sub"></p><div class="acts">${who ? '<button class="soft" data-signout>Sign out</button>' : '<button class="main" data-signin>Continue with Google</button>'}</div><p class="note" role="status"></p>`;
+  $('#detail .big').textContent = who ? who.name : 'Keep your place'; $('#detail .sub').textContent = who ? who.email : 'Sign in to find your songs where you left them, on any device.'; $('#detail .note').textContent = note;
+  $('#list').hidden = true; d.hidden = false; sheet.fit($('.acts').getBoundingClientRect().bottom - $('#sheet').getBoundingClientRect().top + innerHeight - $('.tabs').offsetTop + 48); sheet.to('half');
+}
+// Songs played since the last successful save to the account.
+const unsaved = new Map(); let saving = null;
+function sync() {
+  if (!account.me() || !unsaved.size) return saving ?? Promise.resolve();
+  const rows = [...unsaved.values()]; return (saving = (saving ?? Promise.resolve()).catch(() => {}).then(() => account.push(rows)).then(() => rows.forEach((r) => unsaved.get(progress.keyOf(r)) === r && unsaved.delete(progress.keyOf(r)))).finally(() => (saving = null)));
+}
+const later = () => sync().catch(() => {}); // offline is fine, it stays on the device and is sent next time
+async function join() { // bring this device and the account together
+  const merged = progress.merge(progress.all(), await account.pull()); progress.save(merged); Object.values(merged).forEach((r) => unsaved.set(progress.keyOf(r), r)); await sync();
+}
+async function leave() {
+  try { await join(); await account.signOut(); progress.save({}); unsaved.clear(); closeDetail(); } catch { showAccount('Could not save your songs, so you are still signed in. Try again when you are online.'); }
+}
 const closeDetail = () => { stopDemo(); list(); sheet.fit(0); $('#detail').hidden = true; $('#list').hidden = false; };
 $('#sheet').addEventListener('click', (e) => {
   if (sheet.moved) return; const b = e.target.closest('button'); if (!b) return; wake(); const d = b.dataset;
   if (d.song) open(SONGS.find((s) => s.id === d.song));
   if ('list' in d) closeDetail();
+  if (b.id === 'me') showAccount();
+  if ('signin' in d) { b.disabled = true; account.signIn().catch(() => showAccount('Google could not be opened. Try again.')); }
+  if ('signout' in d) { b.disabled = true; leave(); }
   if (d.level) { level = d.level; const i = levelsOf(song).findIndex(([k]) => k === level); b.parentNode.style.setProperty('--at', i); b.parentNode.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); stopDemo(); }
   if ('hear' in d) demo ? stopDemo() : hear();
   if ('play' in d) { at = 0; go('play'); }
-  if ('resume' in d) { const l = store.get().last; song = SONGS.find((s) => s.id === l.id); level = l.level; at = l.at; go('play'); }
+  if ('resume' in d) { const l = progress.latest(); song = SONGS.find((s) => s.id === l.song); level = l.level; at = l.at; go('play'); }
 });
 
 // ---- Playing -----------------------------------------------------------
@@ -74,7 +99,7 @@ function show() {
 function right() {
   if (busy) return; busy = true; neck.marks.forEach((m) => { if (m.main) { m.press = 1; m.color = m.text ? HIT : BONE; } }); $('#letter').classList.add('hit');
   setTimeout(() => {
-    busy = false; $('#letter').classList.remove('hit'); if (mode !== 'play') return; at++; store.set({ last: { id: song.id, level, at: at % steps().length } });
+    busy = false; $('#letter').classList.remove('hit'); if (mode !== 'play') return; at++; const end = at === steps().length, row = progress.mark(song.id, level, end ? 0 : at, end); unsaved.set(progress.keyOf(row), row); if (end) later();
     if (at < steps().length) return show();
     at = 0; $('#progress i').style.transform = 'scaleX(1)'; $('#what').textContent = 'That was it'; $('#which').textContent = song.title; $('#then').textContent = ''; neck.marks = []; labels([]);
     setTimeout(() => mode === 'play' && !busy && show(), 2200);
@@ -145,7 +170,7 @@ addEventListener('deviceorientation', (e) => { if (e.gamma != null) neck.lightTo
 // ---- Chrome ------------------------------------------------------------
 const sheet = new Sheet($('#sheet'));
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { wake(); if (b.dataset.tab === mode) return mode === 'songs' && ($('#detail').hidden ? sheet.to('full') : closeDetail()); if (b.dataset.tab === 'songs') closeDetail(); go(b.dataset.tab); }));
-$('#back').addEventListener('click', () => { list(); go('songs'); open(song); });
+$('#back').addEventListener('click', () => { later(); list(); go('songs'); open(song); });
 $('#pegs').innerHTML = [6, 5, 4, 3, 2, 1].map((n) => `<span>${NAMES[OPEN[n] % 12]}</span>`).join('');
 
 let marked = [];
@@ -159,4 +184,6 @@ function frame(t) { const real = Math.min(0.12, (t - last) / 1000), dt = Math.mi
 addEventListener('resize', () => { neck.to = places[mode](); neck.jump(); sheet.resize(); });
 list(); go('songs', true); sheet.jump(); requestAnimationFrame(frame);
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+document.addEventListener('visibilitychange', () => document.hidden && later()); addEventListener('online', later);
+account.start().then(async (who) => { if (!who) return; list(); await join().catch(() => {}); list(); }).catch(() => showAccount('Signing in did not work. Try again.'));
 window.__app = { neck, sheet };

@@ -22,6 +22,8 @@ svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2.1;
 .page { position:absolute; inset:22px 0 0; padding:4px 20px calc(var(--tabs) + 24px); overflow:hidden; -webkit-overflow-scrolling:touch }
 [hidden] { display:none !important }
 h1 { font-size:34px; line-height:1.15; font-weight:700; letter-spacing:-.022em; padding-bottom:10px }
+.top { display:flex; justify-content:space-between; align-items:flex-start } #me { flex:none; width:44px; height:44px; margin:-2px -4px 0 0; border-radius:22px; display:grid; place-items:center; color:var(--teal) } #me b { width:34px; height:34px; border-radius:17px; display:grid; place-items:center; background:var(--teal); color:#fff; font-size:16px } #me svg { width:28px; height:28px }
+.big { font-size:28px; line-height:1.15; letter-spacing:-.02em; padding:6px 0 6px } .note { font-size:15px; color:var(--red); padding-top:12px }
 .row { width:100%; display:flex; align-items:center; gap:14px; padding:9px 0; position:relative } .row:active { opacity:.55 }
 .row + .row::before { content:''; position:absolute; top:0; right:0; left:74px; height:1px; background:var(--line) }
 .row b { display:block; font-weight:600; letter-spacing:-.012em } .row small, .sub { font-size:15px; color:var(--second) }

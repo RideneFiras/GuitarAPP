@@ -16,6 +16,7 @@
     "@fontsource/dm-mono": "^6.0.0",
     "@fontsource/ibm-plex-mono": "^6.0.1",
     "@fontsource/space-mono": "^6.0.1",
+    "@supabase/supabase-js": "^2.121.0",
     "pitchy": "^4.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -12,13 +12,13 @@ A phone-first guitar companion for people who still own a guitar and have not to
 - Six traditional songs, as single notes, easy chords or both, depending on the song
 - "Hear it" plays a song on the neck before you try it
 - A tuner, and microphone pitch detection that follows a melody note by note
-- Your place in the last song is remembered on the device
+- Your place in each song is remembered on the device, and across devices if you sign in with Google
 
 Chords advance by strumming on the screen. The microphone does not recognise chords yet.
 
 ## Planned
 
-Google sign-in and progress saved across devices (Supabase), songs from a Spotify playlist or an artist name, full versions, chord recognition, speed and loop controls.
+Songs from a Spotify playlist or an artist name, full versions, chord recognition, speed and loop controls.
 
 ## Run it
 
@@ -30,5 +30,7 @@ npm run check   # behaviour checks in a browser, with npm run dev running
 ```
 
 The first three design studies are in `concepts/`.
+
+Sign-in and progress use Supabase. The table and its access rules are in `supabase/migrations/`; the keys in `src/account.js` are public ones.
 
 Research on open-source building blocks and song data is in [docs/RESEARCH.md](docs/RESEARCH.md).

@@ -22,6 +22,12 @@ for (const run of [
     await p.click('#back'); await p.waitForTimeout(500); ok('close returns to songs', await mode(p), 'songs'); await p.reload(); await p.waitForTimeout(600); ok('progress is remembered', await p.locator('[data-resume]').count(), 1);
     await p.click('[data-resume]'); await calm(p); await p.waitForTimeout(250); ok('resume continues at the same note', await text(p, '#letter'), 'G');
   },
+  async () => { // account: signed out, request to Google, refused sign-in
+    const p = await phone(320, 568); await p.click('#me'); await calm(p); await p.waitForTimeout(250); await shot(p, '7-account'); const [btn, tabs] = await Promise.all(['[data-signin]', '.tabs'].map((s) => p.locator(s).boundingBox())); ok('sign-in button is above the tab bar', btn.y + btn.height <= tabs.y);
+    let asked; await p.route('https://accounts.google.com/**', (r) => { asked = new URL(r.request().url()).searchParams; return r.fulfill({ body: 'google', contentType: 'text/html' }); }); await p.click('[data-signin]'); await p.waitForURL(/accounts\.google/);
+    ok('sign-in asks Google for an identity token', [asked.get('response_type'), asked.get('redirect_uri'), asked.get('nonce').length], ['id_token', new URL(url).origin + '/', 64]);
+    await p.goto(url + '#id_token=forged&state=wrong'); await p.waitForTimeout(500); ok('a sign-in this device did not start is refused', await text(p, '.note'), 'Signing in did not work. Try again.'); ok('the token is removed from the address', await p.evaluate(() => location.hash), '');
+  },
   async () => { // chords by strumming, sheet gestures
     const p = await phone(); await p.mouse.move(195, 408); await p.mouse.down(); await p.mouse.move(195, 120, { steps: 6 }); await p.mouse.up(); await calm(p); await p.waitForTimeout(250); ok('sheet drags to full height', await p.evaluate(() => window.__app.sheet.at), 'full'); await shot(p, '4-list');
     await p.click('[data-song=rising]'); await calm(p); await p.waitForTimeout(250); ok('tap opens the song', await text(p, '#detail h2'), 'House of the Rising Sun'); await p.click('[data-play]'); await calm(p); await p.waitForTimeout(250); await shot(p, '5-chords');
