@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>again</title>
+<meta name="description" content="Tune your guitar and play songs you know, one note at a time." />
+<meta name="theme-color" content="#e7e6e0" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="again" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="stylesheet" href="/src/app.css" />
+</head>
+<body data-mode="songs">
+<canvas aria-label="Guitar neck. Touch the strings to play them."></canvas>
+<div id="fingers" aria-hidden="true"></div>
+<div id="pegs" aria-hidden="true"></div>
+
+<header class="bar">
+  <button class="round" id="back" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+  <button class="pill" id="mic" aria-pressed="false"><i></i><span>Listen to my guitar</span></button>
+</header>
+
+<section class="sheet" id="sheet" aria-label="Songs">
+  <div class="grab"><i></i></div>
+  <div class="page" id="list">
+    <h1>Songs</h1>
+    <div id="resume"></div>
+    <div id="rows"></div>
+  </div>
+  <div class="page" id="detail" hidden></div>
+</section>
+
+<section class="panel" id="panel">
+  <div id="progress"><i></i></div>
+  <div id="letter" aria-live="polite"></div>
+  <div class="say"><strong id="what"></strong><span id="which"></span></div>
+  <div id="then"></div>
+</section>
+
+<nav class="tabs" aria-label="Main">
+  <button data-tab="songs" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9" /></svg>Songs</button>
+  <button data-tab="tune"><svg viewBox="0 0 24 24"><path d="M8 3v7a4 4 0 008 0V3M12 14v7" /></svg>Tuner</button>
+</nav>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

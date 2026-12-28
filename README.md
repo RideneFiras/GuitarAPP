@@ -4,26 +4,31 @@ You used to play. Pick it up again.
 
 A phone-first guitar companion for people who still own a guitar and have not touched it in years. Tune it, choose a song you love, and play it at your level: single notes, easy chords, then the full version.
 
-**Status: early prototype.** [Try it on your phone](https://guitarapp-preview.vercel.app): pull a string, sweep across all six, or press *Listen to my guitar* and play a real one.
+**Status: early version.** [Open it on your phone](https://guitarapp-preview.vercel.app), then Share > Add to Home Screen.
 
 ## What works today
 
 - A guitar neck drawn in WebGL, with strings you can pull, pluck and strum
-- Plucked-string sound generated in the browser
-- Microphone pitch detection for tuning and for following a melody
-- One song, *Ode to Joy*, note by note
+- Six traditional songs, as single notes, easy chords or both, depending on the song
+- "Hear it" plays a song on the neck before you try it
+- A tuner, and microphone pitch detection that follows a melody note by note
+- Your place in the last song is remembered on the device
+
+Chords advance by strumming on the screen. The microphone does not recognise chords yet.
 
 ## Planned
 
-Google sign-in and saved progress (Supabase), songs from a Spotify playlist or an artist name, easy chords and full versions, home-screen install.
+Google sign-in and progress saved across devices (Supabase), songs from a Spotify playlist or an artist name, full versions, chord recognition, speed and loop controls.
 
 ## Run it
 
 ```bash
 npm install
-npm run dev
+npm run dev     # http://127.0.0.1:5280
+npm test        # song data
+npm run check   # behaviour checks in a browser, with npm run dev running
 ```
 
-Open http://127.0.0.1:5280/concepts/tension/index.html. The first three design studies are next to it: `concepts/a.html`, `b.html` and `c.html`.
+The first three design studies are in `concepts/`.
 
 Research on open-source building blocks and song data is in [docs/RESEARCH.md](docs/RESEARCH.md).

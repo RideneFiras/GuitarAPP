@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5280 --strictPort",
-    "build:preview": "vite build --config vite.preview.config.js",
-    "shoot": "node scripts/shoot-tension.mjs shots"
+    "build": "vite build",
+    "check": "node scripts/check.mjs shots",
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",

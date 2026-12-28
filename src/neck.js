@@ -123,7 +123,7 @@ export class Neck {
   }
   resize() {
     this.W = innerWidth; this.H = innerHeight; this.dpr = Math.min(devicePixelRatio || 1, 2);
-    this.canvas.width = Math.round(this.W * this.dpr); this.canvas.height = Math.round(this.H * this.dpr); this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    this.canvas.width = Math.round(this.W * this.dpr); this.canvas.height = Math.round(this.H * this.dpr); this.gl.viewport(0, 0, this.canvas.width, this.canvas.height); this.dirty = true;
   }
   get ppu() { return Math.min(this.W, this.H * 0.62) / this.cam.w; } // css px per unit
   toWorld(x, y) { return { x: (x - this.W / 2) / this.ppu + this.cam.x, v: (y - this.H / 2) / this.ppu + this.cam.v }; }
@@ -135,7 +135,17 @@ export class Neck {
     for (const m of this.marks) { m.rNow = (m.rNow ?? 0) + ((m.r ?? 0) - (m.rNow ?? 0)) * Math.min(1, dt * 14); m.pNow = (m.pNow ?? 0) + ((m.press ?? 0) - (m.pNow ?? 0)) * Math.min(1, dt * 20); m.cNow = m.cNow ? m.cNow.map((c, i) => c + (m.color[i] - c) * Math.min(1, dt * 12)) : [...m.color]; m.aNow = (m.aNow ?? 0) + ((m.alpha ?? 1) - (m.aNow ?? 0)) * Math.min(1, dt * 12); }
     this.strings.forEach((s) => s.step(dt));
   }
+  /** False when nothing on screen would change, so the frame can be skipped to save battery. */
+  moving() {
+    const near = (a, b, e = 0.002) => Math.abs(a - b) < e, { cam, to, vel, light, lightTo } = this;
+    if (this.dirty) return true;
+    if (['x', 'v', 'w'].some((k) => !near(cam[k], to[k]) || !near(vel[k], 0, 0.01)) || !near(light.x, lightTo.x) || !near(light.y, lightTo.y)) return true;
+    if (this.strings.some((s) => s.drag || s.hum > 0.001 || !near(s.bow, s.bowTo) || (s.t < 6 && s.modes[0] !== 0))) return true;
+    const sig = this.marks.map((m) => [m.x, m.v, m.r, m.press, m.color]).join(); if (sig !== this.sig) { this.sig = sig; this.rest = 0; }
+    return (this.rest = (this.rest ?? 0) + 1) < 60;
+  }
   draw() {
+    this.dirty = false;
     const { gl, u, data } = this;
     this.strings.forEach((s, i) => { for (let k = 0; k < SAMPLES; k++) { const [d, e] = s.at(V0 + ((V1 - V0) * k) / (SAMPLES - 1)), j = (i * SAMPLES + k) * 4; data[j] = d; data[j + 1] = e; } });
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, SAMPLES, 6, 0, gl.RGBA, gl.FLOAT, data);

@@ -5,9 +5,13 @@ export const OPEN = { 1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40 }; // MIDI, stand
 export const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
-let ctx, bus; const cache = new Map(), voices = {};
+let ctx, bus; const cache = new Map(), voices = {}; let lastSound = -1e9;
+/** Milliseconds since the app itself made a sound, so the microphone can ignore the speaker. */
+export const quietFor = () => performance.now() - lastSound;
+const session = (type) => { if (navigator.audioSession) navigator.audioSession.type = type; }; // iOS: play even with the silent switch on
 export function wake() {
   if (!ctx) {
+    session('playback');
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     bus = ctx.createDynamicsCompressor();
     // two broad resonances stand in for the guitar body
@@ -36,7 +40,7 @@ function pluckBuffer(midi) {
   const buf = ctx.createBuffer(1, len, sr); buf.copyToChannel(out, 0); cache.set(midi, buf); return buf;
 }
 export function sound(string, midi, force = 1) {
-  wake(); const now = ctx.currentTime, old = voices[string];
+  wake(); lastSound = performance.now(); const now = ctx.currentTime, old = voices[string];
   if (old) { old.gain.setTargetAtTime(0, now, 0.012); }
   const src = new AudioBufferSourceNode(ctx, { buffer: pluckBuffer(midi) }), g = new GainNode(ctx, { gain: Math.min(1, 0.25 + force * 0.75) });
   src.connect(g).connect(bus.input); src.start(); voices[string] = g;
@@ -44,7 +48,7 @@ export function sound(string, midi, force = 1) {
 
 /** Starts the microphone. Calls onPitch({ hz, midi, cents, level }) or onPitch(null) about 40 times a second. */
 export async function listen(onPitch) {
-  wake();
+  wake(); session('play-and-record');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const an = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0 }); ctx.createMediaStreamSource(stream).connect(an);
   const det = PitchDetector.forFloat32Array(an.fftSize), buf = new Float32Array(an.fftSize);
@@ -54,5 +58,5 @@ export async function listen(onPitch) {
     if (clarity < 0.92 || f < 70 || f > 1000) return onPitch(null);
     const exact = 69 + 12 * Math.log2(f / 440), midi = Math.round(exact); onPitch({ hz: f, midi, cents: (exact - midi) * 100, exact, level });
   }, 25);
-  return () => { clearInterval(id); stream.getTracks().forEach((t) => t.stop()); };
+  return () => { clearInterval(id); stream.getTracks().forEach((t) => t.stop()); session('playback'); };
 }
