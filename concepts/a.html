@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>A: Living String</title>
+<link rel="stylesheet" href="/node_modules/@fontsource-variable/manrope/index.css" />
+<link rel="stylesheet" href="/node_modules/@fontsource/ibm-plex-mono/500.css" />
+<style>
+  :root { --ink:#171a19; --bg:#fff; --soft:#eef0ed; --red:#e65b50; --green:#4c8871; --mid:#6d736f; }
+  * { box-sizing:border-box; margin:0 }
+  body { height:100dvh; overflow:hidden; background:var(--bg); color:var(--ink); font-family:'Manrope Variable',sans-serif; letter-spacing:-.02em }
+  a { color:inherit; text-decoration:none }
+  .mono { font-family:'IBM Plex Mono',monospace; letter-spacing:0 }
+  svg.stage { position:absolute; inset:0; width:100%; height:100%; display:block }
+  .bar { position:absolute; z-index:2; left:24px; right:24px; top:22px; display:flex; justify-content:space-between; font-size:18px; font-weight:600 }
+  .bar .dim { color:var(--mid) }
+  text { font-family:'Manrope Variable',sans-serif; fill:var(--ink) }
+</style>
+<body>
+<nav class="bar" id="bar"></nav>
+<svg class="stage" id="stage"></svg>
+<script type="module">
+import { STRINGS, MELODY, SONGS, screen, tuning, playing, href } from './shared.js';
+const svg = document.getElementById('stage'), bar = document.getElementById('bar');
+const W = innerWidth, H = innerHeight, wide = W > 800, M = wide ? 72 : 24;
+svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+const gauge = (n) => 1 + (n - 1) * 0.55; // real strings get thicker towards the low E
+const line = (y, w, c = 'var(--ink)') => `<path d="M0 ${y}H${W}" stroke="${c}" stroke-width="${w}"/>`;
+// A string pulled away from rest at x by dy: two straight runs with a tight bend, as a plucked string really looks
+const pulled = (y, x, dy, w, c) => `<path d="M0 ${y}L${x - 26} ${y + dy * .93}Q${x} ${y + dy * 1.03} ${x + 26} ${y + dy * .93}L${W} ${y}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`;
+const T = (x, y, s, str, o = '') => `<text x="${x}" y="${y}" font-size="${s}" ${o}>${str}</text>`;
+
+if (screen === 'home') {
+  bar.innerHTML = `<span>again</span><a class="dim" href="${href('tuner')}">Tuner</a>`;
+  const top = H * .5, gap = (H * .40) / 5, size = wide ? 132 : 66;
+  let s = T(M, H * (wide ? .27 : .22), size, 'You used', 'font-weight="700" letter-spacing="-.05em"') + T(M, H * (wide ? .27 : .22) + size * .98, size, 'to play this.', 'font-weight="700" letter-spacing="-.05em"');
+  STRINGS.forEach((st, i) => {
+    const y = top + i * gap;
+    s += i === 2 ? pulled(y, W * .78, gap * .6, 5, 'var(--red)') : line(y, gauge(st.n));
+  });
+  s += `<a href="${href('play')}">` + T(M, top + 2 * gap - 14, wide ? 34 : 24, 'Ode to Joy', 'font-weight="700"') + `</a>`;
+  s += T(M, top + 3 * gap - 14, wide ? 22 : 17, 'Bar 2, single notes', 'font-weight="500" fill-opacity=".62"');
+  s += `<a href="${href('songs')}">` + T(M, top + 5 * gap - 14, wide ? 26 : 20, 'All songs', 'font-weight="700"') + `</a>`;
+  svg.innerHTML = s;
+}
+
+if (screen === 'songs') {
+  bar.innerHTML = `<a href="${href('home')}">again</a><a class="dim" href="${href('tuner')}">Tuner</a>`;
+  const top = H * .27, gap = (H * .68) / 5;
+  let s = T(M, H * .17, wide ? 72 : 46, 'Your songs', 'font-weight="700" letter-spacing="-.045em"');
+  SONGS.forEach((g, i) => {
+    const y = top + (i + 1) * gap, act = i === 0;
+    s += `<a href="${href('play')}">` + T(M, y - (wide ? 44 : 40), wide ? 38 : 25, g.title, 'font-weight="700"')
+      + T(M, y - 16, wide ? 20 : 16, `${g.artist}, ${g.level.toLowerCase()}`, 'font-weight="500" fill-opacity=".62"')
+      + (act ? pulled(y, W * .84, gap * .24, 5, 'var(--red)') : line(y, gauge(i + 2))) + `</a>`;
+  });
+  svg.innerHTML = s;
+}
+
+if (screen === 'tuner') {
+  bar.innerHTML = `<a href="${href('home')}">again</a><span class="dim">Listening</span>`;
+  const y = H * .56, max = H * .17, by = H * .8;
+  tuning((c) => {
+    const ok = c === 0, col = ok ? 'var(--green)' : 'var(--red)', dy = -c / 50 * max;
+    // Flat hangs slack below the target. Sharp is pulled above it. In tune is dead straight.
+    let s = T(W / 2, H * .37, wide ? 300 : 230, 'G', 'text-anchor="middle" font-weight="700" letter-spacing="-.06em"');
+    s += `<path d="M0 ${y}H${W}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 9" opacity="${ok ? 0 : .55}"/>`;
+    s += `<path d="M0 ${y}Q${W / 2} ${y + dy * 2} ${W} ${y}" fill="none" stroke="${col}" stroke-width="${ok ? 9 : 6}"/>`;
+    s += T(W / 2, y + max + 28, wide ? 40 : 30, ok ? 'In tune' : c < 0 ? 'Tighten' : 'Loosen', `text-anchor="middle" font-weight="700" style="fill:${col}"`);
+    const span = Math.min(W - 2 * M, 760), x0 = (W - span) / 2;
+    [...STRINGS].reverse().forEach((st, i) => {
+      const x = x0 + span * (i + .5) / 6, on = st.n === 3;
+      s += `<path d="M${x} ${by + 44}V${H}" stroke="${on ? col : 'var(--ink)'}" stroke-width="${on ? 7 : gauge(st.n)}"/>`;
+      s += T(x, by + 28, on ? 38 : 26, st.note, `text-anchor="middle" font-weight="${on ? 800 : 600}" ${on ? `style="fill:${col}"` : ''}`);
+    });
+    svg.innerHTML = s;
+  });
+}
+
+if (screen === 'play') {
+  // Giant tablature: the number sits on the string it belongs to, exactly like real tab.
+  const top = H * .2, gap = (H * .56) / 5, x = W * (wide ? .3 : .34), adv = wide ? 230 : 128;
+  playing((i) => {
+    const cur = MELODY[i];
+    bar.innerHTML = `<a href="${href('songs')}">Ode to Joy</a><span class="dim">Bar ${Math.floor(i / 4) + 1} of 4</span>`;
+    let s = '';
+    STRINGS.forEach((st, k) => { const y = top + k * gap, on = st.n === cur.string; s += line(y, on ? 7 : gauge(st.n), on ? 'var(--red)' : 'var(--ink)'); });
+    MELODY.slice(i, i + 5).forEach((n, k) => {
+      const y = top + (n.string - 1) * gap, nx = x + (k ? 40 + k * adv : 0), size = k ? (wide ? 72 : 54) : (wide ? 220 : 176);
+      const w = size * .68;
+      s += `<rect x="${nx - w / 2}" y="${y - size * .42}" width="${w}" height="${size * .84}" fill="var(--bg)"/>`;
+      s += T(nx, y + size * .36, size, n.fret, `text-anchor="middle" font-weight="${k ? 600 : 800}" ${k ? 'fill-opacity=".5"' : 'style="fill:var(--red)"'}`);
+    });
+    const names = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
+    s += T(M, H * .93, wide ? 64 : 44, cur.note, 'font-weight="800"');
+    s += T(M + (wide ? 72 : 50), H * .93, wide ? 32 : 24, cur.fret ? `${names[cur.string - 1]} string, fret ${cur.fret}` : `${names[cur.string - 1]} string, open`, 'font-weight="600"');
+    svg.innerHTML = s;
+  });
+}
+</script>
+</body>
+</html>
