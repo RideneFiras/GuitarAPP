@@ -4,7 +4,7 @@ You used to play. Pick it up again.
 
 A phone-first guitar companion for people who still own a guitar and have not touched it in years. Tune it, choose a song you love, and play it at your level: single notes, easy chords, then the full version.
 
-**Status: early prototype.** [Try it on your phone](https://ridenefiras.github.io/GuitarAPP/): pull a string, sweep across all six, or press *Listen to my guitar* and play a real one.
+**Status: early prototype.** [Try it on your phone](https://guitarapp-preview.vercel.app): pull a string, sweep across all six, or press *Listen to my guitar* and play a real one.
 
 ## What works today
 
