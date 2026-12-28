@@ -27,4 +27,4 @@ export const SONGS = [
   { id: 'twinkle', title: 'Twinkle, Twinkle, Little Star', by: 'Traditional', bpm: 100, tint: '#8a6a2a', notes: [...twinkle, ...twinkleMid, ...twinkleMid, ...twinkle] },
 ];
 export const LEVELS = [['notes', 'Single notes'], ['chords', 'Easy chords'], ['full', 'As written']];
-export const levelsOf = (s) => LEVELS.filter(([k]) => s[k]).map(([k, t]) => [k, s.mine && k === 'notes' ? 'Bass notes' : t]);
+export const levelsOf = (s) => LEVELS.filter(([k]) => s[k]).map(([k, t]) => [k, s.mine && k === 'notes' ? 'Picking' : t]);

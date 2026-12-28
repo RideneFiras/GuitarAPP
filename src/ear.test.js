@@ -3,6 +3,7 @@ import { Ear, WINDOW } from './ear.js';
 import { OPEN6, phone, strumSound } from './phone.js';
 import { pluckSamples } from './string.js';
 import { CHORDS } from './songs.js';
+import { shapeOf } from './shapes.js';
 const SR = 48000, OPEN = { 1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40 }, PHONES = [{}, { volume: 0.008, hiss: 0.0006 }, { cut: 300 }, { cut: 20, volume: 0.2 }];
 beforeEach(() => { let a = 11; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
 /** Plays a tape to the ear exactly as the app does. `job(i)` gets the number of right answers so far. */
@@ -48,4 +49,9 @@ test('other chords never pass for the wanted one while they ring', () => {
 });
 test('room noise and speech-like hum do nothing', () => {
   const tape = new Float32Array(SR * 4).map((_, i) => (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(i / 9000))); expect(play(tape, () => ({ kind: 'tune' })).filter((r) => r.tune).length).toBe(0); for (const j of [{ kind: 'chord', want: 'Am', shapes, capo: 0 }, { kind: 'note', want: 64 }]) expect(play(tape, () => j).filter((r) => r.verdict === 'right').length).toBe(0);
+});
+test.each(PHONES.map((o, i) => [i, o]))('picking is followed while the other strings keep ringing (phone %i)', (_, o) => {
+  const steps = []; for (const c of ['G', 'D', 'Em', 'C', 'Am', 'F', 'C', 'G', 'E', 'A', 'Dm', 'E7']) { const f = shapeOf(c).frets, low = f.findIndex((x) => x !== null), among = f.flatMap((x, i) => (x === null ? [] : [OPEN6[i] + x])); for (const i of [low, 3, 4, 5]) steps.push({ i, want: OPEN6[i] + f[i], among }); }
+  const gap = 0.5; { const tape = new Float32Array(SR * (steps.length * gap + 1)); steps.forEach((s, n) => { const next = steps.findIndex((q, k) => k > n && q.i === s.i); lay(tape, 0.3 + n * gap, pluckSamples(s.want, SR, Math.min(2, (next < 0 ? 4 : next - n) * gap))); });
+    const x = phone(tape, SR, o); let ok = 0; steps.forEach((s, n) => { const ear = new Ear(SR, OPEN), from = 0.3 + n * gap; for (let e = Math.round((from - 0.15) * SR); e < (from + gap) * SR; e += 1200) { const b = new Float32Array(WINDOW); b.set(x.subarray(Math.max(0, e - WINDOW), Math.max(0, e)), Math.max(0, WINDOW - Math.max(0, e))); if (ear.hear(b, (e / SR) * 1000, e < from * SR ? { kind: 'wait', picking: true } : { kind: 'pick', ...s }).verdict === 'right') { ok++; break; } } }); console.log('picked', ok, 'of', steps.length); expect(ok).toBeGreaterThanOrEqual(steps.length * 0.85); }
 });

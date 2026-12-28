@@ -1,5 +1,7 @@
 // Recognises a chord by comparing the energy at every semitone with what each shape should sound like.
-const OPEN = [40, 45, 50, 55, 59, 64], LOW = 45, HIGH = 86, COUNT = HIGH - LOW + 1, hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const OPEN = [40, 45, 50, 55, 59, 64];
+export const LOW = 45;
+const HIGH = 86, COUNT = HIGH - LOW + 1, hz = (m) => 440 * 2 ** ((m - 69) / 12);
 export const WINDOW = 8192; // 0.17 s: short enough to feel immediate
 
 // Shapes to choose between: the ones in the songs plus the ones most easily mistaken for them.
@@ -18,8 +20,8 @@ function template(name, frets, capo, sr) {
   const t = { name, notes, v: unit(v.map((x) => x ** 0.25)) }; cache.set(id, t); return t;
 }
 let hann;
-/** Energy at each semitone, forgiving about 20 cents of mistuning either way. */
-function energies(buf, sr) {
+/** Energy at each semitone from 45 (A2) to 86 (D6), forgiving about 20 cents of mistuning either way. */
+export function energies(buf, sr) {
   hann ??= Float32Array.from({ length: WINDOW }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (WINDOW - 1))); const x = new Float32Array(WINDOW), from = buf.length - WINDOW; for (let i = 0; i < WINDOW; i++) x[i] = buf[from + i] * hann[i];
   const at = (f) => { const c = 2 * Math.cos((2 * Math.PI * f) / sr); let a = 0, b = 0; for (let i = 0; i < WINDOW; i++) { const t = x[i] + c * a - b; b = a; a = t; } return Math.sqrt(Math.max(0, a * a + b * b - c * a * b)); };
   return Array.from({ length: COUNT }, (_, k) => { const f = hz(LOW + k); return f < 330 ? at(f) : Math.max(at(f * 0.991), at(f * 1.009)); }); // low semitones are already wide in a short window

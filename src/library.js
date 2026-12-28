@@ -1,15 +1,26 @@
 // Songs the person added. Kept on the device first, then with their account.
-import { nameFrom, read, rootNote, shapeOf, simplify } from './shapes.js';
+import { shapeOf, simplify } from './shapes.js';
 const KEY = 'again-songs', TINTS = ['#2b7870', '#a8453a', '#3d5a78', '#4d6b3f', '#5b4a66', '#8a6a2a'];
 export const all = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 export const save = (songs) => { try { localStorage.setItem(KEY, JSON.stringify(songs)); } catch { /* private mode */ } };
 export function put(song) { const row = { removed: false, sheet: [], ...all()[song.id], ...song, updated_at: new Date().toISOString() }; save({ ...all(), [song.id]: row }); return row; }
 export const mergeSongs = (mine, theirs) => { const out = { ...mine }; for (const r of theirs) if (!out[r.id] || Date.parse(r.updated_at) > Date.parse(out[r.id].updated_at)) out[r.id] = r; return out; };
 
-/** Turns a saved row into something the neck can play: root notes, easy chords and the chords as written. */
+/** Bass note, then the three high strings, with the chord held down. */
+const picked = (chord, part) => { const { frets, fingers } = shapeOf(chord), low = frets.findIndex((f) => f !== null); return [...new Set([low, 3, 4, 5])].filter((i) => frets[i] !== null).map((i, k) => ({ string: 6 - i, fret: frets[i], finger: fingers[i], hold: chord, first: !k, beats: 0.5, part })); };
+/**
+ * Turns a saved row into something the neck can play: picking, easy chords and the chords as written.
+ * A sheet is a list of chord names; 'capo:2', '§Chorus' (a part starts) and '~' (worked out by listening) are notes in between.
+ */
 export function playable(row) {
-  const names = row.sheet.filter((n) => shapeOf(n)), on = +(/^capo:(\d+)$/.exec(row.sheet[0] ?? '')?.[1] ?? 0), up = (n) => { const c = read(n); return nameFrom(c.root + on, c.kind); }, base = { id: row.id, title: row.title, by: row.artist, cover: row.cover, url: row.url, bpm: 88, tint: TINTS[[...row.id].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS.length], mine: true };
-  if (!names.length) return base; const easy = simplify(names), same = !easy.capo && easy.chords.every((c, i) => c === names[i]);
-  return { ...base, capo: { chords: easy.capo + on, full: on }, notes: names.map((n) => ({ ...rootNote(up(n)), beats: 2 })), chords: easy.chords.map((chord) => ({ chord, beats: 2 })), ...(same ? {} : { full: names.map((chord) => ({ chord, beats: 2 })) }) };
+  const base = { id: row.id, title: row.title, by: row.artist, cover: row.cover, url: row.url, bpm: 88, tint: TINTS[[...row.id].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS.length], mine: true, preview: row.preview, times: row.times, heard: row.sheet[0] === '~' };
+  let on = 0, part = ''; const all = []; for (const n of row.sheet) { const c = /^capo:(\d+)$/.exec(n); if (c) on = +c[1]; else if (n[0] === '§') part = n.slice(1); else if (shapeOf(n)) all.push({ chord: n, part }); }
+  if (!all.length) return base; const names = all.map((a) => a.chord), easy = simplify(names), same = !easy.capo && easy.chords.every((c, i) => c === names[i]);
+  return { ...base, capo: { notes: easy.capo + on, chords: easy.capo + on, full: on }, notes: easy.chords.flatMap((c, i) => picked(c, all[i].part)), chords: easy.chords.map((chord, i) => ({ chord, beats: 2, part: all[i].part })), ...(same ? {} : { full: all.map((a) => ({ ...a, beats: 2 })) }) };
+}
+/** The song at a glance: [{ part, from, chords, times }], with a repeated run of chords shown once, even if the last round stops early. */
+export function outline(steps) {
+  const out = []; steps.forEach((s, i) => { if (s.hold && !s.first) return; const name = s.hold ?? s.chord, l = out.at(-1); if (!l || l.part !== s.part) out.push({ part: s.part, from: i, chords: [name] }); else l.chords.push(name); });
+  return out.map(({ part, from, chords }) => { for (let n = 1; n <= chords.length / 2; n++) if (chords.every((c, i) => c === chords[i % n])) return { part, from, chords: chords.slice(0, n), times: Math.round(chords.length / n) }; return { part, from, chords, times: 1 }; });
 }
 export const list = () => Object.values(all()).filter((r) => !r.removed).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).map(playable);

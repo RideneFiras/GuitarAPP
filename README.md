@@ -10,7 +10,8 @@ A phone-first guitar companion for people who still own a guitar and have not to
 
 - A guitar neck drawn in WebGL, with strings you can pull, pluck and strum
 - Songs from your Spotify playlists, a search or a link. The room takes the colour of the cover
-- Paste any chord sheet: the app keeps only the chord names and makes three levels, bass notes, easy chords (with a capo when that helps) and the chords as written
+- Choose a song and the app finds out how it goes: it looks up the chart in [Chordonomicon](https://arxiv.org/abs/2410.22046) and listens to the song's public preview, on the device, to work out the chords, their timing and the capo
+- Three levels: picking (note by note with the chord held), easy chords (with a capo when that helps) and the chords as written. Play along moves the neck with the recording
 - Six traditional songs to start with
 - A tuner that listens all the time and follows the peg as you turn it, and playing that follows your guitar: melodies note by note, chords strum by strum
 - Your songs and your place in them are kept on the device, and across devices if you sign in with Google
@@ -21,7 +22,11 @@ Chord listening is tested with synthesized strings, not yet with a real guitar i
 
 ## Planned
 
-Tab files, speed and loop controls, working out the chords of a song by listening to it.
+Original riffs and solos, speed and loop controls.
+
+## Chord data
+
+Charts come from Chordonomicon (Kantarelis et al., 2024) through copies on Hugging Face marked CC BY-NC 4.0, so this app is for non-commercial use. Previews come from Apple's public search. `scripts/score-transcribe.mjs` compares the listening with known charts: on 32 songs, a median of 98% of beats fell on a chord from the song's chart (this checks the chord, not its exact moment).
 
 ## Run it
 

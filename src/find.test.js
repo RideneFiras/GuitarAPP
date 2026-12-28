@@ -1,0 +1,27 @@
+import { expect, test } from 'vitest';
+import { fitChart, fromChart, readChart, runs, sameSong } from './find.js';
+import { RATE, transcribe } from './transcribe.js';
+import { outline, playable } from './library.js';
+import { shapeOf } from './shapes.js';
+import { strumSound } from './phone.js';
+test('chart spelling becomes chords that have a shape', () => {
+  const want = { Fs7: 'F#7', 'Amin7/G': 'Am7', Eno3d: 'E5', 'Bsus4/Fs': 'Bsus4', 'A/Cs': 'A', Cadd13: 'C', Ebmaj7: 'Ebmaj7', Gminadd9: 'Gm', Csmin: 'C#m', Bb: 'Bb', D13: 'D7', Asus2: 'Asus2', E7sus4: 'Esus4', Bdim7: 'Bdim', Caug: 'Caug' };
+  for (const [a, b] of Object.entries(want)) { expect(fromChart(a), a).toBe(b); expect(shapeOf(b), b).toBeTruthy(); }
+});
+test('a chart keeps its parts', () => expect(readChart('<intro_1> C G <verse_1> Amin F <chorus_1> C <verse_2> Amin <outro_1>')).toEqual(['§Intro', 'C', 'G', '§Verse 1', 'Am', 'F', '§Chorus', 'C', '§Verse 2', 'Am']));
+test('only the same recording is accepted', () => {
+  const want = { title: 'Zombie - Remastered 2018', artist: 'The Cranberries' }; expect(sameSong(want, { trackName: 'Zombie', artistName: 'The Cranberries' })).toBe(true); expect(sameSong(want, { trackName: 'Zombie', artistName: 'Bad Wolves' })).toBe(false);
+  expect(sameSong(want, { trackName: 'Zombie Nation', artistName: 'The Cranberries' })).toBe(false); expect(sameSong({ title: 'أهواك', artist: 'Abdel Halim' }, { trackName: 'غيره', artistName: 'Abdel Halim' })).toBe(false);
+});
+const song = ['Am', 'F', 'C', 'G', 'Dm', 'Em', 'Am', 'E'], tape = (up = 0) => { const x = new Float32Array(RATE * 16); song.forEach((c, n) => [0, 0.5, 1, 1.5].forEach((d) => strumSound(shapeOf(c).frets.map((f) => (f === null ? null : f + up)), RATE, { seconds: 0.6, cents: 4 }).forEach((v, i) => { const at = Math.round((n * 2 + d) * RATE) + i; if (at < x.length) x[at] += v; }))); return x; };
+test('chords and their moments are heard in a recording, and the capo is noticed', () => {
+  const h = transcribe(tape()), r = runs(h), N = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']; expect(r.map(([, a, k]) => N[a] + k)).toEqual(song); r.forEach(([t], i) => expect(Math.abs(t - i * 2)).toBeLessThan(0.6));
+  expect(fitChart(song, h).capo).toBe(0); expect(fitChart(song, transcribe(tape(2)))).toEqual({ capo: 2, fit: expect.any(Number) });
+});
+test('silence gives no crash', () => expect(runs(transcribe(new Float32Array(RATE * 5))).length).toBeLessThan(3));
+test('a found song becomes three levels with an outline', () => {
+  const s = playable({ id: 'sp:x', title: 'x', artist: 'y', sheet: ['capo:2', '§Verse', 'F#m', 'D', 'F#m', 'D', '§Chorus', 'A'] }); expect(s.full.length).toBe(5); expect(s.capo.full).toBe(2); expect(s.chords[4].part).toBe('Chorus');
+  for (const k of ['chords', 'notes']) { const o = outline(s[k]); expect(o.map((p) => [p.part, p.chords.length, p.times])).toEqual([['Verse', 2, 2], ['Chorus', 1, 1]]); expect(s[k][o[1].from].part).toBe('Chorus'); }
+  const first = s.notes.filter((n) => n.hold === s.chords[0].chord).slice(0, 4); expect(new Set(first.map((n) => n.string)).size).toBe(4);
+});
+test('a loop that stops early is still shown as a loop', () => expect(outline(['Em', 'C', 'G', 'Em', 'C', 'G', 'Em'].map((chord) => ({ chord, part: '' })))).toEqual([{ part: '', from: 0, chords: ['Em', 'C', 'G'], times: 2 }]));

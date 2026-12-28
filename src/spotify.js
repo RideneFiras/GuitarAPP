@@ -44,6 +44,8 @@ export async function songsIn(id, show) {
   let next = id === 'liked' ? '/me/tracks?limit=50' : `/playlists/${encodeURIComponent(id)}/items?limit=50`; let n = 0; while (next) { const p = await api(next), some = rows(p); n += p.items?.length ?? 0; next = n < 500 ? p.next : null; show(some, !next); }
 }
 export async function search(q) { const p = await api('/search?' + new URLSearchParams({ q, type: 'track', limit: 10 })); return (p.tracks?.items ?? []).map(track).filter(Boolean); }
+/** Spotify IDs of other releases of the same song (album, single, remaster). */
+export async function versions(title, artist) { const t = title.replace(/\s[-–(\[].*$/, ''), p = await api('/search?' + new URLSearchParams({ q: `track:"${t}" artist:"${artist.split(',')[0]}"`, type: 'track', limit: 10 })); return (p.tracks?.items ?? []).filter((x) => x?.id && x.name.toLowerCase().startsWith(t.toLowerCase())).map((x) => x.id); }
 /** Understands links and URIs: { kind: 'playlist' | 'track', id } or null. */
 export function link(text) { const m = /(?:open\.spotify\.com\/(?:intl-[a-z]+\/)?|spotify:)(playlist|track)[/:]([A-Za-z0-9]{10,40})/.exec(text); return m && { kind: m[1], id: m[2] }; }
 export const one = async (id) => track(await api('/tracks/' + encodeURIComponent(id)));

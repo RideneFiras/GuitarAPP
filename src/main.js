@@ -1,10 +1,11 @@
 import { Neck, fretAt, spot, stringX } from './neck.js';
 import { OPEN, NAMES, sound, wake, listen } from './audio.js';
 import { SONGS, levelsOf } from './songs.js';
-import { readSheet, shapeOf } from './shapes.js';
+import { nameFrom, readSheet, shapeOf } from './shapes.js';
 import { rgb, tintOf } from './colour.js';
 import * as library from './library.js';
 import * as spotify from './spotify.js';
+import { findSong } from './find.js';
 import * as trial from './trial.js';
 import '@fontsource-variable/archivo/wdth.css';
 import { Sheet } from './sheet.js';
@@ -22,13 +23,13 @@ const places = {
   tune: () => ({ x: 0, v: tall() ? 2.7 : 2.2, w: 7.1 }),
   play: () => ({ x: 0, v: tall() ? 4.75 : 4.4, w: 7.1 }),
 };
-function go(next, jump) {
+function go(next, jump, playing = false) {
   trial.log('screen', { mode: next, song: song.id, level }); stopDemo(); mode = next; body.dataset.mode = next; neck.to = places[next](); if (jump) neck.jump();
   neck.strings.forEach((s) => { s.start = 0; s.bowTo = 0; }); neck.marks = []; labels([]);
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === next ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   sheet.to(next === 'songs' ? 'half' : 'gone');
-  if (next === 'play') { show(); navigator.wakeLock?.request('screen').catch(() => {}); }
-  if (next === 'tune') pick(tuned); next === 'songs' ? micStop() : micStart();
+  body.toggleAttribute('data-along', playing); if (next === 'play') { playing || show(); navigator.wakeLock?.request('screen').catch(() => {}); }
+  if (next === 'tune') pick(tuned); next === 'songs' || playing ? micStop() : micStart();
 }
 
 // ---- Songs -------------------------------------------------------------
@@ -68,24 +69,32 @@ function open(s, back = null) {
   song = s; const ls = levelsOf(s); if (ls.length && !ls.some(([k]) => k === level)) level = ls[0][0]; const spotifyLink = s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Open in Spotify</a>` : '';
   const hero = `<div class="hero">${art(s)}<h2>${esc(s.title)}</h2><p class="sub">${esc(s.by)}</p></div>`;
   if (!ls.length) {
-    const q = encodeURIComponent(`${s.title} ${s.by} guitar chords`);
-    page(`${hero}<p class="how">Find a page with the chords, copy it, then come back and paste.</p><div class="acts"><a class="soft" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Find chords</a><button class="main" data-paste>Paste</button></div><div id="typed"></div><p class="note" role="status"></p><div class="links">${spotifyLink}<button data-remove>Remove song</button></div>`, { back, coloured: true });
+    page(`${hero}<p class="how working" role="status">Finding out how it goes</p><div class="acts"><button class="main" disabled>Play</button></div><div id="typed"></div><p class="note" role="status"></p><div class="links">${spotifyLink}<button data-remove>Remove song</button></div>`, { back, coloured: true }); work(s, back);
   } else {
     page(`${hero}<div class="seg" ${ls.length < 2 ? 'hidden' : ''} style="--n:${ls.length};--at:${ls.findIndex(([k]) => k === level)}">${ls.map(([k, t]) => `<button data-level="${k}" aria-pressed="${k === level}">${t}</button>`).join('')}</div><p class="how" id="capo"></p>
-      <div class="acts"><button class="soft" data-hear>Hear it</button><button class="main" data-play>Play</button></div>${s.mine ? `<div class="links">${spotifyLink}<button data-rechord>Change chords</button><button data-remove>Remove song</button></div>` : ''}`, { back, coloured: true }); capoLine();
+      <div class="acts"><button class="soft" data-hear>${HEAR()}</button><button class="main" data-play>Play</button></div><div id="chart"></div>${s.mine ? `<div id="typed"></div><p class="note" role="status"></p><p class="source">${s.heard ? 'Worked out by listening to 30 seconds of the song, so a chord may be off.' : 'Chords from <a href="https://arxiv.org/abs/2410.22046" target="_blank" rel="noopener">Chordonomicon</a>.'}${s.preview?.page ? ` <a href="${esc(s.preview.page)}" target="_blank" rel="noopener">Preview from Apple Music</a>` : ''}</p><div class="links">${spotifyLink}<button data-rechord>Correct the chords</button><button data-remove>Remove song</button></div>` : ''}`, { back, coloured: true }); capoLine(); chart();
   }
   paintSong(s); rest();
 }
+const HEAR = () => (song.preview && song.times?.length ? 'Play along' : 'Hear it');
+/** The parts of the song with their chords; touching one starts there. */
+function chart() { const el = $('#chart'); if (el) el.innerHTML = song.mine ? library.outline(steps()).map((p) => `<button class="part" data-from="${p.from}"><small>${esc(p.part || 'The chords')}${p.times > 1 ? ` <i>${p.times} times</i>` : ''}</small><b>${p.chords.map(esc).join('<s></s>')}</b></button>`).join('') : ''; }
+/** Finds the song's chords while the page is open, then shows it ready to play. */
+const busyWith = new Map();
+async function work(s, back) {
+  const here = () => song === s && !$('#detail').hidden && $('.working'), say = (t) => here() && ($('.working').textContent = t); if (!busyWith.has(s.id)) busyWith.set(s.id, findSong({ id: s.id, title: s.title, artist: s.by }, { say, others: () => (spotify.connected() ? spotify.versions(s.title, s.by) : []) }).finally(() => busyWith.delete(s.id)));
+  try {
+    const f = await busyWith.get(s.id); if (!library.all()[s.id] || library.all()[s.id].removed) return; if (f) { const r = library.put({ id: s.id, ...f }); fresh.set(r.id, r); later(); if (here()) { level = 'chords'; open(library.playable(r), back); } return; }
+    if (here()) stuck('This one is not in the chart collection and has no preview to listen to.');
+  } catch { if (here()) stuck('The song could not be looked up. Check your connection.', true); }
+}
+function stuck(why, again) { const w = $('.working'); w.classList.remove('working'); w.textContent = why; $('#detail .acts').innerHTML = again ? '<button class="main" data-again>Try again</button>' : '<button class="soft" data-type>Type the chords</button><button class="main" data-list>Choose another</button>'; rest(28); }
 const capo = () => song.capo?.[level] ?? 0;
 function capoLine() { const c = $('#capo'); if (c) c.textContent = capo() ? `Put a capo on fret ${capo()}.` : Object.values(song.capo ?? {}).some(Boolean) ? 'No capo.' : ''; }
 function keep(change) { const r = library.put({ id: song.id, ...change }); fresh.set(r.id, r); later(); return r; }
-async function paste() {
-  let text = ''; try { text = await navigator.clipboard.readText(); } catch { /* not allowed: type or paste by hand */ }
-  if (!text.trim()) return typed(''); useChords(text);
-}
-function typed(text) { $('#typed').innerHTML = '<label for="sheet-text">Chords, in order</label><textarea id="sheet-text" rows="5" placeholder="Am  F  C  G" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button class="main wide" data-use>Use these chords</button>'; $('#sheet-text').value = text; $('#sheet-text').focus(); }
+function typed(text, on = 0) { $('#typed').innerHTML = '<label for="sheet-text">Chords, in order</label><textarea id="sheet-text" rows="5" placeholder="Am  F  C  G" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button class="main wide" data-use>Use these chords</button>'; $('#sheet-text').value = (on ? `Capo ${on}\n` : '') + text; $('#sheet-text').focus(); }
 function useChords(text) {
-  const r = readSheet(text); if (r.chords.length < 2) { if (!$('#sheet-text')) typed(''); $('.note').textContent = 'No chords in there. Copy the part of the page with the chord names and try again.'; return; }
+  const r = readSheet(text); if (r.chords.length < 2) { if (!$('#sheet-text')) typed(''); $('.note').textContent = 'No chords in there. Write them like this: Am F C G'; return; }
   open(library.playable(keep({ sheet: r.capo ? [`capo:${r.capo}`, ...r.chords] : r.chords })), goBack);
 }
 
@@ -152,39 +161,45 @@ $('#sheet').addEventListener('click', (e) => {
   if (d.track) { const t = found.get(d.track); song = { id: t.id }; open(library.playable(keep({ ...t, removed: false }))); }
   if ('test' in d) { trial.turn(!trial.on()); b.setAttribute('aria-checked', trial.on()); trouble = ''; tests(); }
   if ('send' in d) account.me() ? sendTests() : shareTests();
-  if ('paste' in d) paste();
+  if ('type' in d) typed('');
+  if ('again' in d) open(song, goBack);
+  if (d.from) { at = +d.from; go('play'); }
   if ('use' in d) useChords($('#sheet-text').value);
-  if ('rechord' in d) open({ ...song, notes: null, chords: null, full: null });
+  if ('rechord' in d) typed((song.full ?? song.chords).map((x) => x.chord).join(' '), song.capo?.full);
   if ('remove' in d) { keep({ removed: true }); closeDetail(); }
   if ('signin' in d) { b.disabled = true; account.signIn().catch(() => showAccount('Google could not be opened. Try again.')); }
   if ('signout' in d) { b.disabled = true; leave(); }
-  if (d.level) { level = d.level; const i = levelsOf(song).findIndex(([k]) => k === level); b.parentNode.style.setProperty('--at', i); b.parentNode.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); stopDemo(); capoLine(); }
+  if (d.level) { level = d.level; const i = levelsOf(song).findIndex(([k]) => k === level); b.parentNode.style.setProperty('--at', i); b.parentNode.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); stopDemo(); capoLine(); chart(); }
   if ('hear' in d) demo ? stopDemo() : hear();
   if ('play' in d) { at = 0; go('play'); }
-  if ('resume' in d) { const l = progress.latest(); song = find(l.song); level = l.level; at = l.at; paintSong(song); go('play'); }
+  if ('resume' in d) { const l = progress.latest(); song = find(l.song); level = l.level; at = Math.min(l.at, song[level].length - 1); paintSong(song); go('play'); }
 });
 
 // ---- Playing -----------------------------------------------------------
 const steps = () => song[level];
-const shape = (st) => (st.chord ? shapeOf(st.chord).frets.map((f, i) => ({ string: 6 - i, fret: f, finger: shapeOf(st.chord).fingers[i] })).filter((n) => n.fret !== null) : [{ ...st, finger: st.fret }]);
-const nameOf = (st) => st.chord ?? NAMES[(OPEN[st.string] + st.fret) % 12];
+const shape = (st) => (st.chord ? shapeOf(st.chord).frets.map((f, i) => ({ string: 6 - i, fret: f, finger: shapeOf(st.chord).fingers[i] })).filter((n) => n.fret !== null) : [{ ...st, finger: st.finger ?? st.fret }]);
+const held = (st) => (st.hold ? shape({ chord: st.hold }) : shape(st)); // everything the left hand holds
+const nameOf = (st) => st.chord ?? st.hold ?? NAMES[(OPEN[st.string] + st.fret) % 12];
 // Shapes high up the neck: the camera follows the hand.
 // Three frets fit above the panel, so anything beyond the third moves the view, and a wide stretch zooms out.
-const span = (st) => { const held = shape(st).map((n) => n.fret).filter(Boolean), hi = Math.max(0, ...held); return { lo: Math.min(...held), hi, far: hi > 3 }; };
+const span = (st) => { const on = held(st).map((n) => n.fret).filter(Boolean), hi = Math.max(0, ...on); return { lo: Math.min(...on), hi, far: hi > 3 }; };
 const baseOf = (st) => (span(st).far ? span(st).lo : 0);
-const aim = (st) => { const p = places[mode](), { lo, hi, far } = span(st); if (!far) return p; const top = st.chord ? lo - 1 : hi - 3, wide = Math.max(1, (hi - top) / 3); return { ...p, v: p.v * wide + fretAt(top) - 0.3, w: p.w * (wide > 1 ? 1.22 : 1) }; };
+const aim = (st) => { const p = places[mode](), { lo, hi, far } = span(st); if (!far) return p; const top = st.chord || st.hold ? lo - 1 : hi - 3, wide = Math.max(1, (hi - top) / 3); return { ...p, v: p.v * wide + fretAt(top) - 0.3, w: p.w * (wide > 1 ? 1.22 : 1) }; };
 function press(st) { // put the fingers on the neck
   neck.to = mode === 'play' ? aim(st) : places[mode]();
-  const ns = shape(st); neck.strings.forEach((s) => (s.start = 0)); ns.forEach((n) => (neck.strings[n.string - 1].start = n.fret ? fretAt(n.fret) : 0));
+  const ns = shape(st); neck.strings.forEach((s) => (s.start = 0)); held(st).forEach((n) => (neck.strings[n.string - 1].start = n.fret ? fretAt(n.fret) : 0));
   neck.marks = ns.map((n) => ({ x: stringX(n.string), v: spot(n.fret), r: n.fret ? (st.chord ? 0.49 : 0.62) : st.chord ? 0.22 : 0.46, color: n.fret ? PRESS : BONE, press: 0, text: n.fret ? n.finger : '', main: true }));
+  if (st.hold) held(st).filter((n) => n.fret && n.string !== st.string).forEach((n) => neck.marks.push({ x: stringX(n.string), v: spot(n.fret), r: 0.42, color: DIM, press: 0, text: n.finger, alpha: 0.95 }));
   return ns;
 }
+function letter(name) { $('#letter').textContent = name; name.length > 1 ? $('#letter').setAttribute('data-long', Math.min(2, name.length - 1)) : $('#letter').removeAttribute('data-long'); $('.say').dataset.tone = ''; }
+function tell(name, what, which, then) { letter(name); $('#what').textContent = what; $('#which').textContent = which; $('#then').textContent = then; }
 function show() {
-  const all = steps(), st = all[at], nx = all[at + 1], ns = press(st), same = nx && nameOf(nx) === nameOf(st) && nx.string === st.string; strummed.clear();
-  if (nx && !same && !st.chord) neck.marks.push({ x: stringX(nx.string), v: spot(nx.fret), r: nx.fret ? 0.34 : 0.26, color: DIM, press: 0, alpha: 0.95 });
-  labels(neck.marks.filter((m) => m.text)); $('#letter').textContent = nameOf(st); nameOf(st).length > 1 ? $('#letter').setAttribute('data-long', Math.min(2, nameOf(st).length - 1)) : $('#letter').removeAttribute('data-long'); $('.say').dataset.tone = '';
-  $('#what').textContent = st.chord ? 'Strum down' : st.fret ? `Fret ${st.fret}` : 'Open'; $('#which').textContent = st.chord ? (baseOf(st) ? `From fret ${baseOf(st)}` : `${ns.length} strings`) : `${ORD[st.string - 1]} string`;
-  $('#then').textContent = !nx ? 'Last one' : same ? 'Again' : `Then ${nameOf(nx)}`; $('#progress i').style.transform = `scaleX(${at / all.length})`;
+  const all = steps(), st = all[at], nx = st.hold ? all.slice(at + 1).find((x) => x.hold !== st.hold) : all[at + 1], ns = press(st), same = nx && nameOf(nx) === nameOf(st) && nx.string === st.string; strummed.clear();
+  if (nx && !same && !st.chord && !st.hold) neck.marks.push({ x: stringX(nx.string), v: spot(nx.fret), r: nx.fret ? 0.34 : 0.26, color: DIM, press: 0, alpha: 0.95 });
+  labels(neck.marks.filter((m) => m.text)); letter(nameOf(st));
+  $('#what').textContent = st.chord ? 'Strum down' : st.fret ? `Fret ${st.fret}` : 'Open'; $('#which').textContent = st.chord ? (baseOf(st) ? `From fret ${baseOf(st)}` : st.part || `${ns.length} strings`) : `${ORD[st.string - 1]} string`;
+  $('#then').textContent = !nx ? (st.hold ? 'Last chord' : 'Last one') : same ? 'Again' : `Then ${nameOf(nx)}`; $('#progress i').style.transform = `scaleX(${at / all.length})`;
 }
 function right() {
   if (busy) return; busy = true; neck.marks.forEach((m) => { if (m.main) { m.press = 1; m.color = m.text ? HIT : BONE; } }); $('#letter').classList.add('hit');
@@ -198,8 +213,19 @@ function right() {
 function wrong() { if (busy || !neck.marks[0]) return; const m = neck.marks[0], c = m.color; if (c === RED) return; m.color = RED; setTimeout(() => m.color === RED && (m.color = c), 420); }
 
 // "Hear it" plays the song on the neck in time, behind the sheet.
+const tape = new Audio(); tape.preload = 'none'; const leaveAlong = () => { go('songs'); open(song, goBack); }; tape.addEventListener('ended', () => demo && leaveAlong());
+/** The real recording on the full guitar, with each chord on the neck as it comes. The microphone stays off: it would hear the speaker. */
+function along() {
+  if (tape.src !== song.preview.audio) tape.src = song.preview.audio; tape.currentTime = 0; const started = tape.play(); go('play', false, true); const run = ++demoId; demo = run; started.catch(() => demo === run && leaveAlong());
+  const full = level === 'full' ? song.capo.full : song.capo.chords, names = song.times.map(([, root, kind]) => nameFrom(root - full, kind)); let shown = -1; tell(names[0], 'Get ready', full ? `Capo on fret ${full}` : '', ''); press({ chord: names[0] }); labels(neck.marks.filter((m) => m.text));
+  (function follow() {
+    if (demo !== run) return; const t = tape.currentTime + 0.08, i = song.times.findLastIndex(([x]) => x <= t); $('#progress i').style.transform = `scaleX(${tape.currentTime / (tape.duration || 30)})`;
+    if (i > shown && tape.currentTime > 0) { shown = i; const st = { chord: names[i] }; press(st); labels(neck.marks.filter((m) => m.text)); tell(names[i], 'Strum along', full ? `Capo on fret ${full}` : `${shape(st).length} strings`, names[i + 1] ? `Then ${names[i + 1]}` : ''); shape(st).forEach((n, k) => setTimeout(() => demo === run && neck.strings[n.string - 1].pluck(9, 0.3), k * 22)); }
+    requestAnimationFrame(follow);
+  })();
+}
 function hear() {
-  const run = ++demoId; demo = run; $('[data-hear]').textContent = 'Stop'; let i = 0;
+  if (song.preview && song.times?.length) return along(); const run = ++demoId; demo = run; $('[data-hear]').textContent = 'Stop'; let i = 0;
   (function next() {
     if (demo !== run) return; const st = steps()[i++]; if (!st) return stopDemo();
     const ns = press(st); ns.forEach((n, k) => setTimeout(() => { if (demo !== run) return; neck.strings[n.string - 1].pluck(9 + fretAt(n.fret) * 0.6, 0.34); sound(n.string, OPEN[n.string] + n.fret + capo(), 0.7); }, st.chord ? k * 28 : 0));
@@ -207,7 +233,7 @@ function hear() {
   })();
 }
 let demoId = 0;
-function stopDemo() { if (!demo) return; demo = 0; neck.to = places[mode](); neck.marks = []; neck.strings.forEach((s) => (s.start = 0)); const b = $('[data-hear]'); if (b) b.textContent = 'Hear it'; }
+function stopDemo() { if (!demo) return; demo = 0; tape.pause(); labels([]); neck.to = places[mode](); neck.marks = []; neck.strings.forEach((s) => (s.start = 0)); const b = $('[data-hear]'); if (b) b.textContent = HEAR(); }
 
 // ---- Tuning and listening ----------------------------------------------
 function pick(n, tone = '') {
@@ -218,8 +244,8 @@ function pick(n, tone = '') {
 const ok = new Set(), SAY = { good: () => 'In tune', near: (c) => (c < 0 ? 'A bit tighter' : 'A bit looser'), off: (c) => (c < 0 ? 'Tighten' : 'Loosen') };
 let quietSince = 0;
 function job() {
-  if (mode === 'tune') return { kind: 'tune' }; if (mode !== 'play') return null; const st = steps()[at]; if (busy || !st) return { kind: 'wait' };
-  return st.chord ? { kind: 'chord', want: st.chord, capo: capo(), shapes: Object.fromEntries(steps().map((s) => [s.chord, shapeOf(s.chord).frets])) } : { kind: 'note', want: OPEN[st.string] + st.fret + capo() };
+  if (mode === 'tune') return { kind: 'tune' }; if (mode !== 'play') return null; const st = steps()[at]; if (busy || !st) return { kind: 'wait', picking: !!st?.hold };
+  return st.chord ? { kind: 'chord', want: st.chord, capo: capo(), shapes: Object.fromEntries(steps().map((s) => [s.chord, shapeOf(s.chord).frets])) } : st.hold ? { kind: 'pick', want: OPEN[st.string] + st.fret + capo(), among: held(st).map((n) => OPEN[n.string] + n.fret + capo()) } : { kind: 'note', want: OPEN[st.string] + st.fret + capo() };
 }
 function heard(r) {
   $('#mic').style.setProperty('--level', Math.min(1, r.level * 14)); const hum = Math.min(0.16, r.level * 2.4);
@@ -239,24 +265,24 @@ const micText = () => (mic ? (trial.on() ? 'Recording test' : 'Listening') : 'No
 function micShow(text = micText()) { $('#mic span').textContent = text; $('#mic').setAttribute('aria-pressed', String(!!mic)); $('#mic').toggleAttribute('data-rec', !!mic && trial.on()); if (mode === 'tune' && !$('.say').dataset.tone) pick(tuned); }
 function micStop() { turn++; mic?.stop(); mic = null; micShow(); }
 async function micStart() {
-  if (mic || muted || mode === 'songs' || document.hidden) return; const mine = ++turn;
+  if (mic || muted || mode === 'songs' || body.hasAttribute('data-along') || document.hidden) return; const mine = ++turn;
   try { const m = await listen(job, heard, () => { mic = null; micShow(); }); if (mine !== turn) return m.stop(); mic = m; micShow(); } catch { if (mine === turn) micShow('Allow the microphone'); }
 }
 micShow(); $('#mic').addEventListener('click', () => { muted = !!mic; mic ? micStop() : micStart(); });
-document.addEventListener('visibilitychange', () => (document.hidden ? micStop() : micStart()));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { micStop(); if (body.hasAttribute('data-along')) leaveAlong(); } else micStart(); });
 
 // ---- Touching the strings ----------------------------------------------
 const touches = new Map(), canvas = $('canvas'), near = (w) => { const n = Math.round(3.5 - w.x); return n >= 1 && n <= 6 ? n : 0; };
 function ring(n, force) {
-  const now = mode === 'play' ? shape(steps()[at]).find((x) => x.string === n) : null; sound(n, OPEN[n] + (now?.fret ?? 0) + (mode === 'play' ? capo() : 0), force); navigator.vibrate?.(8);
-  if (mode === 'tune') { pick(n); mic?.choose(n); } if (mode !== 'play' || busy) return;
+  const now = mode === 'play' ? shape(steps()[at]).find((x) => x.string === n) : null, down = mode === 'play' ? held(steps()[at]).find((x) => x.string === n) : null; sound(n, OPEN[n] + (down?.fret ?? 0) + (mode === 'play' ? capo() : 0), force); navigator.vibrate?.(8);
+  if (mode === 'tune') { pick(n); mic?.choose(n); } if (mode !== 'play' || busy || body.hasAttribute('data-along')) return;
   if (level === 'notes') return now ? right() : wrong();
   if (now) { strummed.add(n); if (strummed.size >= shape(steps()[at]).length - 1) right(); }
 }
 const sheet = new Sheet($('#sheet'));
 for (const el of [canvas, sheet.gap]) {
 el.addEventListener('pointerdown', (e) => {
-  wake(); stopDemo(); el.setPointerCapture(e.pointerId); const w = neck.toWorld(e.clientX, e.clientY), n = near(w), on = w.v > (mode === 'tune' ? -9 : 0.2);
+  wake(); body.hasAttribute('data-along') || stopDemo(); el.setPointerCapture(e.pointerId); const w = neck.toWorld(e.clientX, e.clientY), n = near(w), on = w.v > (mode === 'tune' ? -9 : 0.2);
   touches.set(e.pointerId, { x: w.x, v: w.v, n: on ? n : 0 }); if (on && n) neck.strings[n - 1].hold(Math.max(0.4, w.v), w.x - stringX(n));
 });
 el.addEventListener('pointermove', (e) => {
