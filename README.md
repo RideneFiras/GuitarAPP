@@ -11,14 +11,14 @@ A phone-first guitar companion for people who still own a guitar and have not to
 - A guitar neck drawn in WebGL, with strings you can pull, pluck and strum
 - Six traditional songs, as single notes, easy chords or both, depending on the song
 - "Hear it" plays a song on the neck before you try it
-- A tuner, and microphone pitch detection that follows a melody note by note
+- A tuner, and a microphone mode that follows your guitar: melodies note by note, chords strum by strum
 - Your place in each song is remembered on the device, and across devices if you sign in with Google
 
-Chords advance by strumming on the screen. The microphone does not recognise chords yet.
+Chord listening is tested with synthesized strings, not yet with a real guitar in a real room.
 
 ## Planned
 
-Songs from a Spotify playlist or an artist name, full versions, chord recognition, speed and loop controls.
+Songs from a Spotify playlist or an artist name, full versions, speed and loop controls.
 
 ## Run it
 

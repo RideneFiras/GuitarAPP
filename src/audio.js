@@ -1,5 +1,7 @@
 // Sound out (plucked string synthesis) and sound in (microphone pitch).
 import { PitchDetector } from 'pitchy';
+import { pluckSamples } from './string.js';
+import { findChord, Strums, WINDOW } from './chord.js';
 
 export const OPEN = { 1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40 }; // MIDI, standard tuning
 export const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -23,21 +25,9 @@ export function wake() {
   return ctx;
 }
 
-// Extended Karplus-Strong: noise burst shaped by pick position, damped fractional delay loop.
 function pluckBuffer(midi) {
   if (cache.has(midi)) return cache.get(midi);
-  const sr = ctx.sampleRate, f = hz(midi), len = Math.floor(sr * 2.8), out = new Float32Array(len);
-  const period = sr / f - 0.5, N = Math.floor(period), frac = period - N, line = new Float32Array(N + 2);
-  let lp = 0; for (let i = 0; i < line.length; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.55; line[i] = lp; }
-  const pick = Math.floor(N * 0.18), src = line.slice(); for (let i = 0; i < line.length; i++) line[i] = src[i] - 0.8 * src[(i - pick + line.length) % line.length];
-  const loss = 0.9985 - Math.max(0, midi - 40) * 0.00006; let w = 0, prev = 0; const M = line.length;
-  for (let i = 0; i < len; i++) {
-    const a = line[(w - N + M) % M], b = line[(w - N - 1 + M) % M], y = a + (b - a) * frac;
-    line[w] = loss * 0.5 * (y + prev); prev = y; out[i] = y; w = (w + 1) % M;
-  }
-  let peak = 0; for (const v of out) peak = Math.max(peak, Math.abs(v));
-  for (let i = 0; i < len; i++) out[i] *= (0.7 / peak) * Math.min(1, (len - i) / (sr * 0.2));
-  const buf = ctx.createBuffer(1, len, sr); buf.copyToChannel(out, 0); cache.set(midi, buf); return buf;
+  const out = pluckSamples(midi, ctx.sampleRate), buf = ctx.createBuffer(1, out.length, ctx.sampleRate); buf.copyToChannel(out, 0); cache.set(midi, buf); return buf;
 }
 export function sound(string, midi, force = 1) {
   wake(); lastSound = performance.now(); const now = ctx.currentTime, old = voices[string];
@@ -46,14 +36,19 @@ export function sound(string, midi, force = 1) {
   src.connect(g).connect(bus.input); src.start(); voices[string] = g;
 }
 
-/** Starts the microphone. Calls onPitch({ hz, midi, cents, level }) or onPitch(null) about 40 times a second. */
-export async function listen(onPitch) {
+/** Starts the microphone. Calls onStrum(name or null) once per strum, after it has rung long enough to judge.
+ * Calls onPitch({ hz, midi, cents, level }) or onPitch(null) about 40 times a second. */
+export async function listen(onPitch, onStrum) {
   wake(); session('play-and-record');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const an = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0 }); ctx.createMediaStreamSource(stream).connect(an);
   const det = PitchDetector.forFloat32Array(an.fftSize), buf = new Float32Array(an.fftSize);
+  const wide = new AnalyserNode(ctx, { fftSize: WINDOW, smoothingTimeConstant: 0 }), long = new Float32Array(WINDOW), strums = new Strums(); ctx.createMediaStreamSource(stream).connect(wide); let judge = 0;
+  const ring = (WINDOW / ctx.sampleRate) * 1000 + 30; // the window must hold only this strum
   const id = setInterval(() => {
-    an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; const level = Math.sqrt(e / buf.length);
+    an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; const level = Math.sqrt(e / buf.length), now = performance.now();
+    if (quietFor() < 500) judge = 0; else if (strums.feed(level, now)) judge = now;
+    if (judge && now - judge > ring) { wide.getFloatTimeDomainData(long); const c = findChord(long, ctx.sampleRate); if (c || now - judge > ring + 350) { judge = 0; onStrum(c?.name ?? null); } }
     const [f, clarity] = level > 0.006 ? det.findPitch(buf, ctx.sampleRate) : [0, 0];
     if (clarity < 0.92 || f < 70 || f > 1000) return onPitch(null);
     const exact = 69 + 12 * Math.log2(f / 440), midi = Math.round(exact); onPitch({ hz: f, midi, cents: (exact - midi) * 100, exact, level });

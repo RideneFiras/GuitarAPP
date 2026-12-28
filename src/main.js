@@ -21,7 +21,6 @@ function go(next, jump) {
   neck.strings.forEach((s) => { s.start = 0; s.bowTo = 0; }); neck.marks = []; labels([]);
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === next ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   sheet.to(next === 'songs' ? 'half' : 'gone');
-  const deaf = next === 'play' && level === 'chords'; if (deaf && stopMic) $('#mic').click(); $('#mic').hidden = deaf; // the microphone cannot follow chords yet
   if (next === 'play') { show(); navigator.wakeLock?.request('screen').catch(() => {}); }
   if (next === 'tune') pick(tuned);
 }
@@ -138,8 +137,9 @@ function heard(p) {
     if (held === 2 && p.midi === OPEN[st.string] + st.fret) { s.pluck(9, 0.35); right(); } else if (held === 6) wrong();
   }
 }
+function heardStrum(name) { if (mode !== 'play' || level !== 'chords' || busy || !name) return; const want = steps()[at].chord; if (name !== want) return wrong(); neck.strings.forEach((s, i) => shape(steps()[at]).some((n) => n.string === i + 1) && s.pluck(9, 0.35)); right(); }
 $('#mic').addEventListener('click', async () => {
-  const label = $('#mic span'); if (stopMic) { stopMic(); stopMic = null; } else { try { stopMic = await listen(heard); } catch { label.textContent = 'Allow the microphone'; return; } }
+  const label = $('#mic span'); if (stopMic) { stopMic(); stopMic = null; } else { try { stopMic = await listen(heard, heardStrum); } catch { label.textContent = 'Allow the microphone'; return; } }
   $('#mic').setAttribute('aria-pressed', String(!!stopMic)); label.textContent = stopMic ? 'Listening' : 'Listen to my guitar'; if (mode === 'tune') pick(tuned);
 });
 
