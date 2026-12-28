@@ -34,6 +34,8 @@ export async function start() {
   if (!localStorage.getItem('again-session')) return null;
   const { data } = await (await db()).auth.getSession(); user = data.session?.user ?? null; return me();
 }
+/** Sends test recordings to this person's private folder. */
+export async function store(files) { const s = (await db()).storage.from('tests'); for (const f of files) { const { error } = await s.upload(`${user.id}/${f.name}`, f, { contentType: f.type, upsert: false }); if (error && error.statusCode !== '409') throw error; } }
 export async function signOut() { await (await db()).auth.signOut({ scope: 'local' }); user = null; }
 
 const COLUMNS = { progress: 'song,level,at,finished,played_at', songs: 'id,title,artist,cover,url,sheet,removed,updated_at' };

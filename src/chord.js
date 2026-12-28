@@ -30,12 +30,13 @@ function energies(buf, sr) {
  * `shapes` adds the song's own chords as { name: frets }. `want` wins when it is almost as good as the best, since
  * neighbours such as C and Cmaj7 differ by one quiet note.
  */
-export function findChord(buf, sr, { shapes = {}, capo = 0, want } = {}) {
-  const e = energies(buf, sr), top = Math.max(...e); if (top < 1) return null;
+export function findChord(buf, sr, { shapes = {}, capo = 0, want, tell } = {}) {
+  const e = energies(buf, sr), top = Math.max(...e); if (top < 1) { tell?.({ quiet: +top.toFixed(3) }); return null; }
   const heard = unit(e.map((x) => Math.sqrt(x / top) * (x > top * 0.02 ? 1 : 0)));
   const ranked = Object.entries({ ...SHAPES, ...shapes }).map(([name, frets]) => template(name, frets, capo)).map((t) => ({ name: t.name, notes: t.notes, score: t.v.reduce((s, x, i) => s + x * heard[i], 0) })).sort((a, b) => b.score - a.score); let best = ranked[0]; const hoped = ranked.find((r) => r.name === want); if (hoped && best.score - hoped.score < 0.03) best = hoped;
   // The fifth partial of a low string is a major third, so one string can imitate a chord: ask for every note below it.
   const got = new Set(); e.forEach((x, i) => { if (LOW + i <= 66 + capo && x > top * 0.035) got.add((LOW + i) % 12); });
+  tell?.({ top: ranked.slice(0, 3).map((r) => `${r.name} ${r.score.toFixed(3)}`), missing: [...best.notes].filter((n) => !got.has(n)), energy: e.map((x) => Math.round((x / top) * 100)) });
   if (best.name === 'open' || best.score < 0.72 || [...best.notes].some((n) => !got.has(n))) return null;
   return { name: best.name, score: best.score, lead: best.score - (ranked.find((r) => r !== best)?.score ?? 0) };
 }

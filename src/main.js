@@ -5,6 +5,7 @@ import { readSheet, shapeOf } from './shapes.js';
 import { rgb, tintOf } from './colour.js';
 import * as library from './library.js';
 import * as spotify from './spotify.js';
+import * as trial from './trial.js';
 import '@fontsource-variable/archivo/wdth.css';
 import { Sheet } from './sheet.js';
 import * as progress from './progress.js';
@@ -22,7 +23,7 @@ const places = {
   play: () => ({ x: 0, v: tall() ? 4.75 : 4.4, w: 7.1 }),
 };
 function go(next, jump) {
-  stopDemo(); mode = next; body.dataset.mode = next; neck.to = places[next](); if (jump) neck.jump();
+  trial.log('screen', { mode: next, song: song.id, level }); stopDemo(); mode = next; body.dataset.mode = next; neck.to = places[next](); if (jump) neck.jump();
   neck.strings.forEach((s) => { s.start = 0; s.bowTo = 0; }); neck.marks = []; labels([]);
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === next ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   sheet.to(next === 'songs' ? 'half' : 'gone');
@@ -107,9 +108,23 @@ $('#sheet').addEventListener('submit', (e) => { e.preventDefault(); const i = $(
 // ---- Account ------------------------------------------------------------
 function showAccount(note = '') {
   const who = account.me(), on = spotify.connected();
-  page(`<h2 class="big"></h2><p class="sub"></p><div class="acts">${who ? '<button class="soft" data-signout>Sign out</button>' : '<button class="main" data-signin>Continue with Google</button>'}</div><p class="note" role="status"></p><div class="links">${on ? '<button data-disconnect>Disconnect Spotify</button>' : '<button data-add>Connect Spotify</button>'}<a href="/privacy.html">Privacy</a></div>`);
+  page(`<h2 class="big"></h2><p class="sub"></p><div class="acts">${who ? '<button class="soft" data-signout>Sign out</button>' : '<button class="main" data-signin>Continue with Google</button>'}</div><p class="note" role="status"></p><div class="links">${on ? '<button data-disconnect>Disconnect Spotify</button>' : '<button data-add>Connect Spotify</button>'}<a href="/privacy.html">Privacy</a></div><button class="switch" role="switch" aria-checked="${trial.on()}" data-test><span><b>Test mode</b><small>Records your guitar while the app listens, and logs what it heard.</small></span><i></i></button><div id="tests"></div>`); tests();
   $('#detail .big').textContent = who ? who.name : 'Keep your place.'; $('#detail .sub').textContent = who ? who.email : 'Sign in to find your songs where you left them, on any device.'; $('.note').textContent = note; rest(64);
 }
+// Test recordings go to the account when there is one; otherwise they can be shared from the phone.
+let sending = false, trouble = '';
+function tests() {
+  const el = $('#tests'); if (!el) return; const n = trial.waiting.length; if (!trial.on()) return (el.innerHTML = '');
+  el.innerHTML = `<p class="sub"></p>${n && !sending ? `<button class="soft wide" data-send>${account.me() ? 'Send again' : 'Share recording'}</button>` : ''}`;
+  $('#tests .sub').textContent = sending ? 'Sending your recording.' : trouble || (n ? `${n === 1 ? '1 recording' : `${n} recordings`} on this phone. Keep the app open until sent.` : account.me() ? 'Recordings are sent when you stop listening. They stay private.' : 'Sign in first, so recordings can be sent when you stop listening.');
+}
+async function sendTests() {
+  if (sending || !trial.waiting.length) return tests(); if (!account.me()) return tests(); sending = true; trouble = ''; tests();
+  try { while (trial.waiting.length) { const w = trial.waiting[0]; await account.store(trial.files(w)); trial.sent(w); trouble = 'Sent. Thank you.'; } } catch (e) { trouble = 'Could not send. Keep the app open and try again.'; } sending = false; tests(); if (mode !== 'songs') flash(trouble);
+}
+const flash = (t) => { const s = $('#mic span'); s.textContent = t.startsWith('Sent') ? 'Recording sent' : 'Recording not sent'; setTimeout(() => (s.textContent = micText()), 2600); };
+async function shareTests() { const fs = trial.waiting.flatMap(trial.files); try { await navigator.share({ files: fs }); [...trial.waiting].forEach(trial.sent); } catch (e) { if (e.name !== 'AbortError') fs.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }); } tests(); }
+trial.onChange(() => (tests(), sendTests()));
 // What changed since the last successful save to the account: places in songs, and the songs themselves.
 const unsaved = new Map(), fresh = new Map(); let saving = Promise.resolve();
 const send = async (table, map) => { const rows = [...map]; if (!rows.length) return; await account.push(table, rows.map(([, r]) => r)); rows.forEach(([k, r]) => map.get(k) === r && map.delete(k)); };
@@ -132,6 +147,8 @@ $('#sheet').addEventListener('click', (e) => {
   if ('disconnect' in d) { spotify.disconnect(); showAccount(); }
   if (d.playlist) showPlaylist(d.playlist, b.querySelector('b').textContent);
   if (d.track) { const t = found.get(d.track); song = { id: t.id }; open(library.playable(keep({ ...t, removed: false }))); }
+  if ('test' in d) { trial.turn(!trial.on()); b.setAttribute('aria-checked', trial.on()); trouble = ''; $('#mic span').textContent = micText(); tests(); }
+  if ('send' in d) account.me() ? sendTests() : shareTests();
   if ('paste' in d) paste();
   if ('use' in d) useChords($('#sheet-text').value);
   if ('rechord' in d) open({ ...song, notes: null, chords: null, full: null });
@@ -200,19 +217,22 @@ function heard(p) {
   held = p.midi === lastMidi ? held + 1 : 0; lastMidi = p.midi;
   if (mode === 'tune') {
     const n = +Object.keys(OPEN).reduce((a, b) => (Math.abs(OPEN[b] - p.exact) < Math.abs(OPEN[a] - p.exact) ? b : a)), c = (p.exact - OPEN[n]) * 100;
-    if (n !== tuned && held > 3) pick(n); if (n !== tuned) return;
+    if (n !== tuned && held > 3) pick(n); if (held % 8 === 3) trial.log('tuner', { string: n, hz: +p.hz.toFixed(2), cents: Math.round(c), level: +p.level.toFixed(4) }); if (n !== tuned) return;
     const s = neck.strings[n - 1], ok = Math.abs(c) < 4; s.hum = Math.min(0.16, p.level * 1.6); s.bowTo = ok ? 0 : Math.max(-0.9, Math.min(0.9, -c / 45));
     const tone = ok ? 'good' : 'off'; $('.say').dataset.tone = tone; $('#pegs').children[6 - n].dataset.on = tone; $('#what').textContent = ok ? 'In tune' : c < 0 ? 'Tighten' : 'Loosen';
   } else if (mode === 'play' && level === 'notes' && !busy) {
+    if (held === 2) trial.log('note', { want: OPEN[steps()[at].string] + steps()[at].fret, heard: p.midi, cents: Math.round(p.cents), level: +p.level.toFixed(4) });
     const st = steps()[at], s = neck.strings[st.string - 1]; s.hum = Math.min(0.16, p.level * 1.6);
     if (held === 2 && p.midi === OPEN[st.string] + st.fret) { s.pluck(9, 0.35); right(); } else if (held === 6) wrong();
   }
 }
 function heardStrum(name) { if (mode !== 'play' || level === 'notes' || busy || !name) return; const want = steps()[at].chord; if (name !== want) return wrong(); neck.strings.forEach((s, i) => shape(steps()[at]).some((n) => n.string === i + 1) && s.pluck(9, 0.35)); right(); }
 const hoped = () => (mode === 'play' && level !== 'notes' ? { want: steps()[at]?.chord, capo: capo(), shapes: Object.fromEntries(steps().map((s) => [s.chord, shapeOf(s.chord).frets])) } : {});
+const micText = () => (stopMic ? (trial.on() ? 'Recording test' : 'Listening') : trial.on() ? 'Listen and record' : 'Listen to my guitar');
+$('#mic span').textContent = micText();
 $('#mic').addEventListener('click', async () => {
   const label = $('#mic span'); if (stopMic) { stopMic(); stopMic = null; } else { try { stopMic = await listen(heard, heardStrum, hoped); } catch { label.textContent = 'Allow the microphone'; return; } }
-  $('#mic').setAttribute('aria-pressed', String(!!stopMic)); label.textContent = stopMic ? 'Listening' : 'Listen to my guitar'; if (mode === 'tune') pick(tuned);
+  $('#mic').setAttribute('aria-pressed', String(!!stopMic)); label.textContent = micText(); $('#mic').toggleAttribute('data-rec', !!stopMic && trial.on()); if (mode === 'tune') pick(tuned);
 });
 
 // ---- Touching the strings ----------------------------------------------

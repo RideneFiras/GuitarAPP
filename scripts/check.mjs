@@ -66,6 +66,14 @@ for (const run of [
     await p.click('[data-list]'); await p.waitForTimeout(500); await shot(p, '14-yours'); ok('the song is in the list', await p.locator('#rows [data-song="sp:t1"]').count(), 1); await p.reload(); await p.waitForTimeout(500); ok('and still there after reopening', await p.locator('#rows [data-song="sp:t1"]').count(), 1);
     await p.click('[data-song="sp:t1"]'); await p.waitForTimeout(500); await p.evaluate(() => document.querySelector('[data-remove]').click()); ok('a song can be removed', await p.locator('[data-song="sp:t1"]').count(), 0);
   },
+  async () => { // test mode: off by default, records only when switched on
+    const p = await phone(), rows = () => p.evaluate(async () => { const t = await import('/src/trial.js').catch(() => null); if (!t) return null; const w = t.waiting[0]; return w ? { kinds: [...new Set(JSON.parse(await w.log.text()).map((x) => x.what))], audio: w.audio?.size ?? 0 } : 'none'; });
+    const listen = async (ms) => { await p.click('[data-tab=songs]'); await p.waitForTimeout(500); await p.click('[data-tab=songs]'); await calm(p); await p.click('[data-song=rising]'); await p.waitForTimeout(400); await p.click('[data-play]'); await calm(p); await p.click('#mic'); await p.waitForTimeout(ms); const label = await text(p, '#mic span'); await p.click('#mic'); await p.waitForTimeout(700); await p.click('#back'); await p.waitForTimeout(400); await p.click('[data-list]'); return label; };
+    ok('nothing is recorded by default', [await listen(800), url.includes('127.0.0.1') ? await rows() : 'none'], ['Listening', 'none']);
+    await p.click('#me'); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector('[data-test]').click()); await p.waitForTimeout(300); await shot(p, '15-testmode'); await p.click('[data-list]'); ok('the button says it records', await listen(5000), 'Recording test');
+    if (url.includes('127.0.0.1')) { const r = await rows(); ok('the test holds sound and a log', [r.audio > 5000, ['start', 'strum', 'chord', 'stop'].every((k) => r.kinds.includes(k))], [true, true]); }
+    await p.click('#me'); await p.waitForTimeout(400); ok('the recording waits until it can be sent', await p.locator('[data-send]').count(), 1);
+  },
   async () => { // small phone: nothing cut off sideways
     const p = await phone(360, 640); await p.click('[data-song=grace]'); await calm(p); await p.waitForTimeout(250); const box = await p.locator('[data-play]').boundingBox(), tabs = await p.locator('.tabs').boundingBox(); ok('Play is above the tab bar on a small phone', box.y + box.height <= tabs.y);
     await p.click('[data-play]'); await calm(p); await p.waitForTimeout(250); ok('panel text fits', await p.evaluate(() => { const a = document.querySelector('.say').getBoundingClientRect(), c = document.querySelector('#then').getBoundingClientRect(); return a.right <= c.left && c.right <= innerWidth; }));

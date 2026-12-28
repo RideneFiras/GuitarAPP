@@ -17,6 +17,8 @@ A phone-first guitar companion for people who still own a guitar and have not to
 
 Chord listening is tested with synthesized strings, not yet with a real guitar in a real room. While the Spotify app is on Spotify's Personal tier, only five people can connect.
 
+**Test mode** (person icon, off by default) records the microphone while the app listens and logs what it heard, to improve the listening with real guitars.
+
 ## Planned
 
 Tab files, speed and loop controls, working out the chords of a song by listening to it.

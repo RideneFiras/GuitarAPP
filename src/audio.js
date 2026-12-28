@@ -1,6 +1,7 @@
 // Sound out (plucked string synthesis) and sound in (microphone pitch).
 import { PitchDetector } from 'pitchy';
 import { pluckSamples } from './string.js';
+import * as trial from './trial.js';
 import { findChord, Strums, WINDOW } from './chord.js';
 
 export const OPEN = { 1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40 }; // MIDI, standard tuning
@@ -42,16 +43,17 @@ export async function listen(onPitch, onStrum, expect = () => ({})) {
   wake(); session('play-and-record');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const an = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0 }); ctx.createMediaStreamSource(stream).connect(an);
+  trial.begin(stream, { rate: ctx.sampleRate });
   const det = PitchDetector.forFloat32Array(an.fftSize), buf = new Float32Array(an.fftSize);
   const wide = new AnalyserNode(ctx, { fftSize: WINDOW, smoothingTimeConstant: 0 }), long = new Float32Array(WINDOW), strums = new Strums(); ctx.createMediaStreamSource(stream).connect(wide); let judge = 0;
   const ring = (WINDOW / ctx.sampleRate) * 1000 + 30; // the window must hold only this strum
   const id = setInterval(() => {
     an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; const level = Math.sqrt(e / buf.length), now = performance.now();
-    if (quietFor() < 500) judge = 0; else if (strums.feed(level, now)) judge = now;
-    if (judge && now - judge > ring) { wide.getFloatTimeDomainData(long); const c = findChord(long, ctx.sampleRate, expect()); if (c || now - judge > ring + 350) { judge = 0; onStrum(c?.name ?? null); } }
+    if (quietFor() < 500) judge = 0; else if (strums.feed(level, now)) { judge = now; trial.log('strum', { level: +level.toFixed(4) }); }
+    if (judge && now - judge > ring) { wide.getFloatTimeDomainData(long); let why; const hope = expect(), c = findChord(long, ctx.sampleRate, { ...hope, tell: trial.on() ? (w) => (why = w) : undefined }); if (c || now - judge > ring + 350) { judge = 0; if (why) trial.log('chord', { want: hope.want, heard: c?.name ?? null, capo: hope.capo, level: +level.toFixed(4), ...why }); onStrum(c?.name ?? null); } }
     const [f, clarity] = level > 0.006 ? det.findPitch(buf, ctx.sampleRate) : [0, 0];
     if (clarity < 0.92 || f < 70 || f > 1000) return onPitch(null);
     const exact = 69 + 12 * Math.log2(f / 440), midi = Math.round(exact); onPitch({ hz: f, midi, cents: (exact - midi) * 100, exact, level });
   }, 25);
-  return () => { clearInterval(id); stream.getTracks().forEach((t) => t.stop()); session('playback'); };
+  return () => { trial.stop(); clearInterval(id); stream.getTracks().forEach((t) => t.stop()); session('playback'); };
 }
