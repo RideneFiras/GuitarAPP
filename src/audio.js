@@ -1,8 +1,7 @@
 // Sound out (plucked string synthesis) and sound in (microphone pitch).
-import { PitchDetector } from 'pitchy';
 import { pluckSamples } from './string.js';
 import * as trial from './trial.js';
-import { findChord, Strums, WINDOW } from './chord.js';
+import { Ear, WINDOW } from './ear.js';
 
 export const OPEN = { 1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40 }; // MIDI, standard tuning
 export const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -37,23 +36,21 @@ export function sound(string, midi, force = 1) {
   src.connect(g).connect(bus.input); src.start(); voices[string] = g;
 }
 
-/** Starts the microphone. Calls onStrum(name or null) once per strum, after it has rung long enough to judge.
- * Calls onPitch({ hz, midi, cents, level }) or onPitch(null) about 40 times a second. */
-export async function listen(onPitch, onStrum, expect = () => ({})) {
-  wake(); session('play-and-record');
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  const an = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0 }); ctx.createMediaStreamSource(stream).connect(an);
-  trial.begin(stream, { rate: ctx.sampleRate });
-  const det = PitchDetector.forFloat32Array(an.fftSize), buf = new Float32Array(an.fftSize);
-  const wide = new AnalyserNode(ctx, { fftSize: WINDOW, smoothingTimeConstant: 0 }), long = new Float32Array(WINDOW), strums = new Strums(); ctx.createMediaStreamSource(stream).connect(wide); let judge = 0;
-  const ring = (WINDOW / ctx.sampleRate) * 1000 + 30; // the window must hold only this strum
+/**
+ * Starts the microphone and keeps listening until the returned function is called. About 40 times a second it asks
+ * `job()` what to listen for (or null) and calls `hear(result)`, see Ear. `lost` runs if the phone takes the microphone away.
+ */
+export async function listen(job, hear, lost) {
+  wake(); session('play-and-record'); let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { session('playback'); throw e; }
+  if (ctx.state !== 'running') ctx.resume(); const an = new AnalyserNode(ctx, { fftSize: WINDOW, smoothingTimeConstant: 0 }), src = ctx.createMediaStreamSource(stream), buf = new Float32Array(WINDOW), ear = new Ear(ctx.sampleRate, OPEN); src.connect(an);
+  trial.begin(stream, { rate: ctx.sampleRate }); let why, last = 0, deaf = true;
   const id = setInterval(() => {
-    an.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; const level = Math.sqrt(e / buf.length), now = performance.now();
-    if (quietFor() < 500) judge = 0; else if (strums.feed(level, now)) { judge = now; trial.log('strum', { level: +level.toFixed(4) }); }
-    if (judge && now - judge > ring) { wide.getFloatTimeDomainData(long); let why; const hope = expect(), c = findChord(long, ctx.sampleRate, { ...hope, tell: trial.on() ? (w) => (why = w) : undefined }); if (c || now - judge > ring + 350) { judge = 0; if (why) trial.log('chord', { want: hope.want, heard: c?.name ?? null, capo: hope.capo, level: +level.toFixed(4), ...why }); onStrum(c?.name ?? null); } }
-    const [f, clarity] = level > 0.006 ? det.findPitch(buf, ctx.sampleRate) : [0, 0];
-    if (clarity < 0.92 || f < 70 || f > 1000) return onPitch(null);
-    const exact = 69 + 12 * Math.log2(f / 440), midi = Math.round(exact); onPitch({ hz: f, midi, cents: (exact - midi) * 100, exact, level });
+    const j = job(), now = performance.now(); if (!j || quietFor() < (j.kind === 'tune' ? 1500 : 500)) { if (!deaf) ear.deafen(); deaf = true; return; } deaf = false; // do not judge the app's own sound
+    an.getFloatTimeDomainData(buf); why = null; const r = ear.hear(buf, now, j, trial.on() ? (w) => (why = w) : undefined);
+    if (trial.on()) { if (r.struck) trial.log('strum', { level: +r.level.toFixed(4) }); if (r.verdict || now - last > 200) { last = now; trial.log(j.kind, { want: j.want, verdict: r.verdict, level: +r.level.toFixed(4), ...(r.pitch && { hz: +r.pitch.hz.toFixed(2), clarity: +r.pitch.clarity.toFixed(2) }), ...(r.tune && { string: r.tune.string, cents: Math.round(r.tune.cents) }), ...(j.kind === 'chord' && { heard: r.name, capo: j.capo, ...why }) }); } }
+    hear(r);
   }, 25);
-  return () => { trial.stop(); clearInterval(id); stream.getTracks().forEach((t) => t.stop()); session('playback'); };
+  const stop = () => { trial.stop(); clearInterval(id); stream.getTracks().forEach((t) => t.stop()); src.disconnect(); session('playback'); };
+  stream.getAudioTracks()[0].addEventListener('ended', () => { stop(); lost?.(); }); return { stop, choose: (n) => ear.tuner.reset(n, 240) };
 }

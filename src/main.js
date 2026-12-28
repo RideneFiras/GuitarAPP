@@ -1,5 +1,5 @@
 import { Neck, fretAt, spot, stringX } from './neck.js';
-import { OPEN, NAMES, sound, wake, listen, quietFor } from './audio.js';
+import { OPEN, NAMES, sound, wake, listen } from './audio.js';
 import { SONGS, levelsOf } from './songs.js';
 import { readSheet, shapeOf } from './shapes.js';
 import { rgb, tintOf } from './colour.js';
@@ -14,7 +14,7 @@ import * as account from './account.js';
 const $ = (s) => document.querySelector(s), neck = new Neck($('canvas')), body = document.body;
 const PRESS = [0.95, 0.94, 0.91], HIT = [0.45, 0.83, 0.55], RED = [0.86, 0.24, 0.2], BONE = [0.88, 0.87, 0.83], DIM = [0.4, 0.42, 0.41];
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'], tall = () => neck.H / neck.W > 1.2;
-let mode = 'songs', song = SONGS[0], level = 'notes', at = 0, tuned = 6, stopMic = null, busy = false, demo = 0, strummed = new Set();
+let mode = 'songs', song = SONGS[0], level = 'notes', at = 0, tuned = 6, busy = false, demo = 0, strummed = new Set();
 
 // One instrument. Each place in the app is somewhere the camera stands.
 const places = {
@@ -28,7 +28,7 @@ function go(next, jump) {
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === next ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   sheet.to(next === 'songs' ? 'half' : 'gone');
   if (next === 'play') { show(); navigator.wakeLock?.request('screen').catch(() => {}); }
-  if (next === 'tune') pick(tuned);
+  if (next === 'tune') pick(tuned); next === 'songs' ? micStop() : micStart();
 }
 
 // ---- Songs -------------------------------------------------------------
@@ -92,16 +92,19 @@ function useChords(text) {
 // ---- Spotify ------------------------------------------------------------
 const found = new Map(), SOURCE = '<p class="source">Songs and covers from <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a></p>';
 const tracks = (all) => { all.forEach((t) => found.set(t.id, t)); return all.map((t) => row(t, `data-track="${t.id}"`)).join('') || '<p class="sub">No songs here.</p>'; };
-const spotifyFailed = (e) => ($('#results').innerHTML = `<p class="sub">${e.status === 403 ? 'Spotify has not given this account access yet.' : e.status === 404 ? 'That playlist is private or no longer there.' : 'Spotify did not answer. Try again in a moment.'}</p>`);
+const WAIT = '<div class="row wait"><i class="art"></i><span><b></b><small></small></span></div>'.repeat(7);
+const spotifyFailed = (e, el) => (el.innerHTML = `<p class="sub">${e.status === 403 ? 'Spotify has not given this account access yet.' : e.status === 404 ? 'That playlist is private or no longer there.' : 'Spotify did not answer. Try again in a moment.'}</p>`);
 function showAdd(note = '') {
   if (!spotify.connected()) { page(`<h2 class="big">Your playlists, on your guitar.</h2><p class="sub">Connect Spotify and choose the songs you want to play.</p><div class="acts"><button class="main" data-connect>Connect Spotify</button></div><p class="note" role="status"></p>`); $('.note').textContent = note; return rest(48); }
-  page(`<h2 class="big">Add songs</h2><form id="search"><input type="search" name="q" placeholder="Song, artist or Spotify link" aria-label="Song, artist or Spotify link" autocomplete="off" enterkeyhint="search"></form><div id="results"><p class="sub">Loading your playlists</p></div>${SOURCE}`); nearlyFull();
-  spotify.playlists().then((ps) => { if (!$('#search')) return; $('#results').innerHTML = [{ id: 'liked', title: 'Liked songs', tint: '#5b4a66' }, ...ps].map((p) => `<button class="row" data-playlist="${esc(p.id)}">${p.cover ? art(p) : '<i class="art blank"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0112 7a4.2 4.2 0 018 2.2C20 15 12 20 12 20z"/></svg></i>'}<span><b>${esc(p.title)}</b><small>${p.count != null ? `${p.count} songs` : 'Your saved songs'}</small></span></button>`).join(''); }).catch(spotifyFailed);
+  page(`<h2 class="big">Add songs</h2><form id="search"><input type="search" name="q" placeholder="Song, artist or Spotify link" aria-label="Song, artist or Spotify link" autocomplete="off" enterkeyhint="search"></form><div id="results">${WAIT}</div>${SOURCE}`); nearlyFull();
+  const el = $('#results'); spotify.playlists((ps) => { if (el.dataset.used) return; el.innerHTML = [{ id: 'liked', title: 'Liked songs', tint: '#5b4a66' }, ...ps].map((p) => `<button class="row" data-playlist="${esc(p.id)}">${p.cover ? art(p) : '<i class="art blank"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0112 7a4.2 4.2 0 018 2.2C20 15 12 20 12 20z"/></svg></i>'}<span><b>${esc(p.title)}</b><small>${p.count != null ? `${p.count} songs` : 'Your saved songs'}</small></span></button>`).join(''); if (addY) { sheet.scroll = addY; addY = 0; } }).catch((e) => el.dataset.used || spotifyFailed(e, el));
 }
-function showPlaylist(id, title) { page(`<h2 class="big">${esc(title)}</h2><div id="results"><p class="sub">Loading songs</p></div>${SOURCE}`, { back: showAdd, label: 'Add songs' }); nearlyFull(); spotify.songsIn(id).then((all) => $('#results') && ($('#results').innerHTML = tracks(all))).catch(spotifyFailed); }
+let addY = 0; // where the playlists were scrolled to
+function showPlaylist(id, title) { const y = $('#search') ? sheet.scroll : 0; page(`<h2 class="big">${esc(title)}</h2><div id="results">${WAIT}</div>${SOURCE}`, { back: () => { addY = y; showAdd(); }, label: 'Add songs' }); nearlyFull();
+  const el = $('#results'); let n = 0; spotify.songsIn(id, (some, done) => { if (!n) el.innerHTML = ''; n += some.length; if (some.length || (done && !n)) el.insertAdjacentHTML('beforeend', tracks(some)); }).catch((e) => n || (e.status === 403 ? (el.innerHTML = '<p class="sub">Spotify only lets apps read playlists you made yourself. Search for the song instead.</p>') : spotifyFailed(e, el))); }
 async function searchFor(q) {
-  if (!q.trim()) return showAdd(); const l = spotify.link(q); $('#results').innerHTML = '<p class="sub">Searching</p>';
-  try { if (l?.kind === 'playlist') return showPlaylist(l.id, 'Playlist'); const all = l ? [await spotify.one(l.id)].filter(Boolean) : await spotify.search(q); if ($('#results')) $('#results').innerHTML = tracks(all); } catch (e) { spotifyFailed(e); }
+  if (!q.trim()) return showAdd(); const l = spotify.link(q), el = $('#results'), mine = (el.dataset.used = String(Math.random())); el.innerHTML = WAIT;
+  try { if (l?.kind === 'playlist') return showPlaylist(l.id, 'Playlist'); const all = l ? [await spotify.one(l.id)].filter(Boolean) : await spotify.search(q); if (el.dataset.used === mine) el.innerHTML = tracks(all); } catch (e) { if (el.dataset.used === mine) spotifyFailed(e, el); }
 }
 $('#sheet').addEventListener('submit', (e) => { e.preventDefault(); const i = $('#search input'); i.blur(); searchFor(i.value); });
 
@@ -147,7 +150,7 @@ $('#sheet').addEventListener('click', (e) => {
   if ('disconnect' in d) { spotify.disconnect(); showAccount(); }
   if (d.playlist) showPlaylist(d.playlist, b.querySelector('b').textContent);
   if (d.track) { const t = found.get(d.track); song = { id: t.id }; open(library.playable(keep({ ...t, removed: false }))); }
-  if ('test' in d) { trial.turn(!trial.on()); b.setAttribute('aria-checked', trial.on()); trouble = ''; $('#mic span').textContent = micText(); tests(); }
+  if ('test' in d) { trial.turn(!trial.on()); b.setAttribute('aria-checked', trial.on()); trouble = ''; tests(); }
   if ('send' in d) account.me() ? sendTests() : shareTests();
   if ('paste' in d) paste();
   if ('use' in d) useChords($('#sheet-text').value);
@@ -209,58 +212,67 @@ function stopDemo() { if (!demo) return; demo = 0; neck.to = places[mode](); nec
 // ---- Tuning and listening ----------------------------------------------
 function pick(n, tone = '') {
   tuned = n; $('#letter').removeAttribute('data-long'); neck.strings.forEach((s) => (s.bowTo = 0)); [...$('#pegs').children].forEach((p, i) => (6 - i === n ? (p.dataset.on = tone) : delete p.dataset.on));
-  $('#letter').textContent = NAMES[OPEN[n] % 12]; $('.say').dataset.tone = tone; $('#what').textContent = stopMic ? 'Pluck it' : 'Hear the note'; $('#which').textContent = `${ORD[n - 1]} string`;
+  $('#letter').textContent = NAMES[OPEN[n] % 12]; $('.say').dataset.tone = tone; $('#what').textContent = mic ? 'Play a string' : 'Touch to hear it'; $('#which').textContent = `${ORD[n - 1]} string`;
 }
-let lastMidi = 0, held = 0;
-function heard(p) {
-  $('#mic').style.setProperty('--level', p ? Math.min(1, p.level * 8) : 0); if (!p || quietFor() < 500) { held = 0; return; }
-  held = p.midi === lastMidi ? held + 1 : 0; lastMidi = p.midi;
-  if (mode === 'tune') {
-    const n = +Object.keys(OPEN).reduce((a, b) => (Math.abs(OPEN[b] - p.exact) < Math.abs(OPEN[a] - p.exact) ? b : a)), c = (p.exact - OPEN[n]) * 100;
-    if (n !== tuned && held > 3) pick(n); if (held % 8 === 3) trial.log('tuner', { string: n, hz: +p.hz.toFixed(2), cents: Math.round(c), level: +p.level.toFixed(4) }); if (n !== tuned) return;
-    const s = neck.strings[n - 1], ok = Math.abs(c) < 4; s.hum = Math.min(0.16, p.level * 1.6); s.bowTo = ok ? 0 : Math.max(-0.9, Math.min(0.9, -c / 45));
-    const tone = ok ? 'good' : 'off'; $('.say').dataset.tone = tone; $('#pegs').children[6 - n].dataset.on = tone; $('#what').textContent = ok ? 'In tune' : c < 0 ? 'Tighten' : 'Loosen';
-  } else if (mode === 'play' && level === 'notes' && !busy) {
-    if (held === 2) trial.log('note', { want: OPEN[steps()[at].string] + steps()[at].fret, heard: p.midi, cents: Math.round(p.cents), level: +p.level.toFixed(4) });
-    const st = steps()[at], s = neck.strings[st.string - 1]; s.hum = Math.min(0.16, p.level * 1.6);
-    if (held === 2 && p.midi === OPEN[st.string] + st.fret) { s.pluck(9, 0.35); right(); } else if (held === 6) wrong();
-  }
+// The app listens by itself on the tuner and while playing. The button is there to switch it off.
+const ok = new Set(), SAY = { good: () => 'In tune', near: (c) => (c < 0 ? 'A bit tighter' : 'A bit looser'), off: (c) => (c < 0 ? 'Tighten' : 'Loosen') };
+let quietSince = 0;
+function job() {
+  if (mode === 'tune') return { kind: 'tune' }; if (mode !== 'play') return null; const st = steps()[at]; if (busy || !st) return { kind: 'wait' };
+  return st.chord ? { kind: 'chord', want: st.chord, capo: capo(), shapes: Object.fromEntries(steps().map((s) => [s.chord, shapeOf(s.chord).frets])) } : { kind: 'note', want: OPEN[st.string] + st.fret + capo() };
 }
-function heardStrum(name) { if (mode !== 'play' || level === 'notes' || busy || !name) return; const want = steps()[at].chord; if (name !== want) return wrong(); neck.strings.forEach((s, i) => shape(steps()[at]).some((n) => n.string === i + 1) && s.pluck(9, 0.35)); right(); }
-const hoped = () => (mode === 'play' && level !== 'notes' ? { want: steps()[at]?.chord, capo: capo(), shapes: Object.fromEntries(steps().map((s) => [s.chord, shapeOf(s.chord).frets])) } : {});
-const micText = () => (stopMic ? (trial.on() ? 'Recording test' : 'Listening') : trial.on() ? 'Listen and record' : 'Listen to my guitar');
-$('#mic span').textContent = micText();
-$('#mic').addEventListener('click', async () => {
-  const label = $('#mic span'); if (stopMic) { stopMic(); stopMic = null; } else { try { stopMic = await listen(heard, heardStrum, hoped); } catch { label.textContent = 'Allow the microphone'; return; } }
-  $('#mic').setAttribute('aria-pressed', String(!!stopMic)); label.textContent = micText(); $('#mic').toggleAttribute('data-rec', !!stopMic && trial.on()); if (mode === 'tune') pick(tuned);
-});
+function heard(r) {
+  $('#mic').style.setProperty('--level', Math.min(1, r.level * 14)); const hum = Math.min(0.16, r.level * 2.4);
+  if (mode === 'tune') return tuning(r.tune, hum); if (mode !== 'play' || busy) return; const st = steps()[at];
+  if (r.pitch) neck.strings[st.string - 1].hum = hum;
+  if (r.verdict === 'right') { shape(st).forEach((n) => neck.strings[n.string - 1].pluck(9, 0.35)); right(); } else if (r.verdict === 'wrong') wrong();
+}
+function tuning(t, hum) {
+  const now = performance.now(), meter = $('#meter'); if (!t) { if (now - quietSince > 1200) meter.removeAttribute('data-live'); return; } quietSince = now; // the last answer stays readable
+  if (t.string !== tuned) pick(t.string); const s = neck.strings[t.string - 1], peg = $('#pegs').children[6 - t.string]; s.hum = hum; s.bowTo = t.tone === 'good' ? 0 : Math.max(-0.9, Math.min(0.9, -t.cents / 45));
+  meter.setAttribute('data-live', ''); meter.firstElementChild.style.transform = `translateX(${(Math.max(-50, Math.min(50, t.cents)) / 100) * (meter.clientWidth - 16)}px)`;
+  $('.say').dataset.tone = peg.dataset.on = t.tone; const say = SAY[t.tone](t.cents); if ($('#what').textContent !== say) $('#what').textContent = say;
+  if (t.settled) { ok.add(t.string); peg.dataset.ok = ''; } else if (t.tone === 'off') { ok.delete(t.string); delete peg.dataset.ok; }
+}
+let mic = null, muted = false, turn = 0;
+const micText = () => (mic ? (trial.on() ? 'Recording test' : 'Listening') : 'Not listening');
+function micShow(text = micText()) { $('#mic span').textContent = text; $('#mic').setAttribute('aria-pressed', String(!!mic)); $('#mic').toggleAttribute('data-rec', !!mic && trial.on()); if (mode === 'tune' && !$('.say').dataset.tone) pick(tuned); }
+function micStop() { turn++; mic?.stop(); mic = null; micShow(); }
+async function micStart() {
+  if (mic || muted || mode === 'songs' || document.hidden) return; const mine = ++turn;
+  try { const m = await listen(job, heard, () => { mic = null; micShow(); }); if (mine !== turn) return m.stop(); mic = m; micShow(); } catch { if (mine === turn) micShow('Allow the microphone'); }
+}
+micShow(); $('#mic').addEventListener('click', () => { muted = !!mic; mic ? micStop() : micStart(); });
+document.addEventListener('visibilitychange', () => (document.hidden ? micStop() : micStart()));
 
 // ---- Touching the strings ----------------------------------------------
 const touches = new Map(), canvas = $('canvas'), near = (w) => { const n = Math.round(3.5 - w.x); return n >= 1 && n <= 6 ? n : 0; };
 function ring(n, force) {
   const now = mode === 'play' ? shape(steps()[at]).find((x) => x.string === n) : null; sound(n, OPEN[n] + (now?.fret ?? 0) + (mode === 'play' ? capo() : 0), force); navigator.vibrate?.(8);
-  if (mode === 'tune') pick(n); if (mode !== 'play' || busy) return;
+  if (mode === 'tune') { pick(n); mic?.choose(n); } if (mode !== 'play' || busy) return;
   if (level === 'notes') return now ? right() : wrong();
   if (now) { strummed.add(n); if (strummed.size >= shape(steps()[at]).length - 1) right(); }
 }
-canvas.addEventListener('pointerdown', (e) => {
-  wake(); stopDemo(); canvas.setPointerCapture(e.pointerId); const w = neck.toWorld(e.clientX, e.clientY), n = near(w), on = w.v > (mode === 'tune' ? -9 : 0.2);
+const sheet = new Sheet($('#sheet'));
+for (const el of [canvas, sheet.gap]) {
+el.addEventListener('pointerdown', (e) => {
+  wake(); stopDemo(); el.setPointerCapture(e.pointerId); const w = neck.toWorld(e.clientX, e.clientY), n = near(w), on = w.v > (mode === 'tune' ? -9 : 0.2);
   touches.set(e.pointerId, { x: w.x, v: w.v, n: on ? n : 0 }); if (on && n) neck.strings[n - 1].hold(Math.max(0.4, w.v), w.x - stringX(n));
 });
-canvas.addEventListener('pointermove', (e) => {
+el.addEventListener('pointermove', (e) => {
   neck.lightTo = { x: e.clientX / neck.W - 0.5, y: e.clientY / neck.H - 0.5 }; const t = touches.get(e.pointerId); if (!t) return; const w = neck.toWorld(e.clientX, e.clientY);
   if (t.n) { const d = w.x - stringX(t.n), s = neck.strings[t.n - 1]; if (Math.abs(d) < 0.8) s.hold(Math.max(0.4, w.v), d); else { s.release(); ring(t.n, Math.abs(d)); t.n = 0; } }
   else { const lo = Math.min(t.x, w.x), hi = Math.max(t.x, w.x), dir = Math.sign(w.x - t.x); [1, 2, 3, 4, 5, 6].filter((n) => stringX(n) > lo && stringX(n) <= hi).sort((a, b) => dir * (stringX(a) - stringX(b))).forEach((n, i) => setTimeout(() => { neck.strings[n - 1].pluck(Math.max(0.6, w.v), dir * 0.42); ring(n, 0.7); }, i * 14)); }
   t.x = w.x; t.v = w.v;
 });
-for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, (e) => {
+for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, (e) => {
   const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (!t?.n) return; const s = neck.strings[t.n - 1], d = s.release();
   if (Math.abs(d) < 0.08) s.pluck(Math.max(0.6, t.v), 0.32); ring(t.n, Math.max(0.35, Math.min(1, Math.abs(d))));
 });
+}
 addEventListener('deviceorientation', (e) => { if (e.gamma != null) neck.lightTo = { x: Math.max(-1, Math.min(1, e.gamma / 35)), y: Math.max(-1, Math.min(1, ((e.beta ?? 45) - 45) / 35)) }; });
 
 // ---- Chrome ------------------------------------------------------------
-const sheet = new Sheet($('#sheet'));
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { wake(); if (b.dataset.tab === mode) return mode === 'songs' && ($('#detail').hidden ? sheet.to('full') : closeDetail()); go(b.dataset.tab); if (b.dataset.tab === 'songs') closeDetail(); else paint(null); }));
 $('#back').addEventListener('click', () => { later(); go('songs'); open(song, goBack); });
 $('#pegs').innerHTML = [6, 5, 4, 3, 2, 1].map((n) => `<span>${NAMES[OPEN[n] % 12]}</span>`).join('');

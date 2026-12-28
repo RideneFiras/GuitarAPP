@@ -1,20 +1,20 @@
 // Drives the app in a phone-sized browser, checks behaviour and saves screenshots.
-// Usage: node scripts/check.mjs <outDir> [url]
+// Usage: node scripts/check.mjs <outDir> [url] [--part=1/2]   (two parts can run side by side)
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pluckSamples } from '../src/string.js';
 import { CHORDS } from '../src/songs.js';
-const out = process.argv[2] ?? 'shots', url = process.argv[3] ?? 'http://127.0.0.1:5280/'; mkdirSync(out, { recursive: true });
+const out = process.argv[2] ?? 'shots', url = process.argv[3]?.startsWith('http') ? process.argv[3] : 'http://127.0.0.1:5280/', [part, parts] = (process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number); if (!(part >= 1 && part <= parts)) throw new Error('use --part=1/2'); mkdirSync(out, { recursive: true });
 // A "recording" for the microphone: 1.5 s of quiet, then one strum every 1.8 s, with a wrong chord in third place.
-const take = ['Am', 'C', 'G', 'D', 'F'], SR = 48000, tape = new Float32Array(SR * 12), wav = resolve(out, 'take.wav');
+const take = ['Am', 'C', 'G', 'D', 'F'], SR = 48000, tape = new Float32Array(SR * 12), wav = resolve(out, `take${part}.wav`);
 take.forEach((c, n) => CHORDS[c].frets.forEach((f, i) => f !== null && pluckSamples([40, 45, 50, 55, 59, 64][i] + f, SR, 1.6).forEach((v, k) => { const at = Math.round((1.5 + n * 1.8 + i * 0.012) * SR) + k; if (at < tape.length) tape[at] += v * 0.16; })));
 { const h = Buffer.alloc(44 + tape.length * 2); h.write('RIFF', 0); h.writeUInt32LE(36 + tape.length * 2, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(tape.length * 2, 40); tape.forEach((v, i) => h.writeInt16LE(Math.max(-1, Math.min(1, v)) * 32767, 44 + i * 2)); writeFileSync(wav, h); }
 const args = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`];
 let b; try { b = await chromium.launch({ args }); } catch { b = await chromium.launch({ channel: 'chrome', args }); }
 const g = await b.newPage(); console.log('graphics:', await g.evaluate(() => { const l = document.createElement('canvas').getContext('webgl2'); return l.getParameter(l.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? l.RENDERER); })); await g.close();
-const bad = [], ok = (name, got, want = true) => { const p = JSON.stringify(got) === JSON.stringify(want); console.log(p ? 'pass' : 'FAIL', name, p ? '' : `got ${JSON.stringify(got)}`); if (!p) bad.push(name); };
-const phone = async (w = 390, h = 844, scale = 1) => { const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale, hasTouch: true }); p.setDefaultTimeout(6000); p.on('pageerror', (e) => ok('no page error', e.message)); p.on('response', (r) => r.status() >= 400 && ok('no failed request', r.url())); await p.goto(url); await p.waitForTimeout(500); return p; };
+let count = 0; const bad = [], ok = (name, got, want = true) => { count++; const p = JSON.stringify(got) === JSON.stringify(want); console.log(p ? 'pass' : 'FAIL', name, p ? '' : `got ${JSON.stringify(got)}`); if (!p) bad.push(name); };
+const phone = async (w = 390, h = 844, scale = 1, mic = false) => { const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale, hasTouch: true }); p.setDefaultTimeout(6000); p.on('pageerror', (e) => ok('no page error', e.message)); p.on('response', (r) => r.status() >= 400 && ok('no failed request', r.url())); if (!mic) await p.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); }); await p.goto(url); await p.waitForTimeout(500); return p; };
 const calm = (p) => p.waitForFunction(() => { const { neck: n, sheet: s } = window.__app; const moving = s.el.getAnimations().length || s.el.scrollTop !== window.__y; window.__y = s.el.scrollTop; return !moving && ['x', 'v', 'w'].every((k) => Math.abs(n.cam[k] - n.to[k]) < 0.03); });
 const mode = (p) => p.evaluate(() => document.body.dataset.mode), text = (p, s) => p.textContent(s);
 const pluck = async (p, n, v = 8) => { const q = await p.evaluate((n) => window.__app.neck.toScreen(3.5 - n[0], n[1]), [n, v]); await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.mouse.move(q.x + 10, q.y, { steps: 2 }); await p.mouse.up(); await p.waitForTimeout(650); };
@@ -41,13 +41,16 @@ for (const run of [
     await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(z.x, z.y, { steps: 10 }); await p.mouse.up(); await calm(p); await p.waitForTimeout(250); ok('a strum advances the chord', await text(p, '#letter'), 'C');
   },
   async () => { // tuner and microphone
-    const p = await phone(); await p.click('[data-tab=tune]'); await calm(p); await p.waitForTimeout(250); await shot(p, '6-tuner'); await pluck(p, 3, 4); ok('touching a string selects it', await text(p, '#letter'), 'G');
-    await p.click('#mic'); await calm(p); await p.waitForTimeout(250); ok('microphone starts', await text(p, '#mic span'), 'Listening');
+    const p = await phone(); await p.click('[data-tab=tune]'); await calm(p); await p.waitForTimeout(250); await pluck(p, 3, 4); ok('touching a string selects it', await text(p, '#letter'), 'G'); ok('without a microphone it says so', await text(p, '#mic span'), 'Allow the microphone');
+    // A low A string, 60 cents flat, tightened slowly to its pitch.
+    const q = await phone(390, 844, 1, true); await q.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = new OscillatorNode(c, { type: 'triangle', frequency: 110, detune: -60 }), g = new GainNode(c, { gain: 0.05 }), d = c.createMediaStreamDestination(); o.connect(g).connect(d); o.start(); o.detune.setValueAtTime(-60, c.currentTime + 1.2); o.detune.linearRampToValueAtTime(2, c.currentTime + 5.2); return d.stream; }; window.said = []; new MutationObserver(() => { const t = document.querySelector('#what').textContent; if (t !== window.said.at(-1)) window.said.push(t); }).observe(document.querySelector('#what'), { childList: true, characterData: true, subtree: true }); });
+    await q.click('[data-tab=tune]'); await q.waitForTimeout(4000); await shot(q, '6-tuner'); await q.waitForTimeout(2600); ok('the tuner listens by itself and follows the peg', [await text(q, '#mic span'), await text(q, '#letter'), (await q.evaluate(() => window.said)).filter((x) => /igh|oos|tune/.test(x))], ['Listening', 'A', ['Tighten', 'A bit tighter', 'In tune']]); await shot(q, '6-tuner-good');
+    await q.click('[data-tab=songs]'); await q.waitForTimeout(400); ok('the microphone is off in the song list', await text(q, '#mic span'), 'Not listening');
   },
   async () => { // chords heard through the microphone; a wrong one must not count
-    const p = await phone(); await p.click('[data-tab=songs]'); await calm(p); await p.click('[data-song=rising]'); await calm(p); await p.waitForTimeout(250); await p.click('[data-play]'); await calm(p);
-    await p.evaluate(() => { window.seen = [document.querySelector('#letter').textContent]; new MutationObserver(() => { const t = document.querySelector('#letter').textContent; if (t !== window.seen.at(-1)) window.seen.push(t); }).observe(document.querySelector('#letter'), { childList: true, characterData: true, subtree: true }); });
-    await p.click('#mic'); await p.waitForTimeout(11000); ok('played chords advance the song, a wrong one does not', await p.evaluate(() => window.seen), ['Am', 'C', 'D', 'F', 'Am']);
+    const p = await phone(390, 844, 1, true); await p.click('[data-tab=songs]'); await calm(p); await p.click('[data-song=rising]'); await calm(p); await p.waitForTimeout(250);
+    await p.evaluate(() => { window.seen = []; new MutationObserver(() => { const t = document.querySelector('#letter').textContent; if (t !== window.seen.at(-1)) window.seen.push(t); }).observe(document.querySelector('#letter'), { childList: true, characterData: true, subtree: true }); });
+    await p.click('[data-play]'); await p.waitForTimeout(11500); ok('played chords advance the song, a wrong one does not', await p.evaluate(() => window.seen), ['Am', 'C', 'D', 'F', 'Am']);
   },
   async () => { // Spotify, with a stand-in for its servers: connect, pick a song, paste chords, play every level
     const p = await phone(), cover = (n) => `https://i.scdn.co/image/${n}`, song = (id, name, artist, n) => ({ item: { id, type: 'track', name, artists: [{ name: artist }], album: { images: [{ url: cover(n), width: 300 }] } } });
@@ -67,8 +70,8 @@ for (const run of [
     await p.click('[data-song="sp:t1"]'); await p.waitForTimeout(500); await p.evaluate(() => document.querySelector('[data-remove]').click()); ok('a song can be removed', await p.locator('[data-song="sp:t1"]').count(), 0);
   },
   async () => { // test mode: off by default, records only when switched on
-    const p = await phone(), rows = () => p.evaluate(async () => { const t = await import('/src/trial.js').catch(() => null); if (!t) return null; const w = t.waiting[0]; return w ? { kinds: [...new Set(JSON.parse(await w.log.text()).map((x) => x.what))], audio: w.audio?.size ?? 0 } : 'none'; });
-    const listen = async (ms) => { await p.click('[data-tab=songs]'); await p.waitForTimeout(500); await p.click('[data-tab=songs]'); await calm(p); await p.click('[data-song=rising]'); await p.waitForTimeout(400); await p.click('[data-play]'); await calm(p); await p.click('#mic'); await p.waitForTimeout(ms); const label = await text(p, '#mic span'); await p.click('#mic'); await p.waitForTimeout(700); await p.click('#back'); await p.waitForTimeout(400); await p.click('[data-list]'); return label; };
+    const p = await phone(390, 844, 1, true), rows = () => p.evaluate(async () => { const t = await import(performance.getEntriesByType('resource').map((x) => x.name).find((x) => x.includes('/src/trial.js')) ?? '/src/trial.js').catch(() => null); if (!t) return null; const w = t.waiting[0]; return w ? { kinds: [...new Set(JSON.parse(await w.log.text()).map((x) => x.what))], audio: w.audio?.size ?? 0 } : 'none'; });
+    const listen = async (ms) => { await p.click('[data-tab=songs]'); await p.waitForTimeout(500); await p.click('[data-tab=songs]'); await calm(p); await p.click('[data-song=rising]'); await p.waitForTimeout(400); await p.click('[data-play]'); await calm(p); await p.waitForTimeout(ms); const label = await text(p, '#mic span'); await p.click('#back'); await p.waitForTimeout(900); await p.click('[data-list]'); return label; };
     ok('nothing is recorded by default', [await listen(800), url.includes('127.0.0.1') ? await rows() : 'none'], ['Listening', 'none']);
     await p.click('#me'); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector('[data-test]').click()); await p.waitForTimeout(300); await shot(p, '15-testmode'); await p.click('[data-list]'); ok('the button says it records', await listen(5000), 'Recording test');
     if (url.includes('127.0.0.1')) { const r = await rows(); ok('the test holds sound and a log', [r.audio > 5000, ['start', 'strum', 'chord', 'stop'].every((k) => r.kinds.includes(k))], [true, true]); }
@@ -78,8 +81,8 @@ for (const run of [
     const p = await phone(360, 640); await p.click('[data-song=grace]'); await calm(p); await p.waitForTimeout(250); const box = await p.locator('[data-play]').boundingBox(), tabs = await p.locator('.tabs').boundingBox(); ok('Play is above the tab bar on a small phone', box.y + box.height <= tabs.y);
     await p.click('[data-play]'); await calm(p); await p.waitForTimeout(250); ok('panel text fits', await p.evaluate(() => { const a = document.querySelector('.say').getBoundingClientRect(), c = document.querySelector('#then').getBoundingClientRect(); return a.right <= c.left && c.right <= innerWidth; }));
   },
-]) { try { await run(); } catch (e) { ok('flow completes', e.message.split('\n')[0]); } for (const c of b.contexts()) await c.close(); }
+].filter((_, i) => i % parts === part - 1)) { try { await run(); } catch (e) { ok('flow completes', e.message.split('\n')[0]); } for (const c of b.contexts()) await c.close(); }
 files.sort((a, b) => parseInt(a[0]) - parseInt(b[0])); const s = await b.newPage({ viewport: { width: 1930, height: 200 }, deviceScaleFactor: 1.4 });
-await s.setContent(`<body style="margin:10px;background:#777;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px">${files.map(([, f]) => `<img width="262" src="data:image/png;base64,${readFileSync(f).toString('base64')}">`).join('')}`); await s.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
+await s.setContent(`<body style="margin:10px;background:#777;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px">${files.map(([, f]) => `<img width="262" src="data:image/png;base64,${readFileSync(f).toString('base64')}">`).join('')}`); await s.screenshot({ path: join(out, `sheet${part}.png`), fullPage: true });
 if (process.argv.includes('--icons')) for (const [n, z] of [['apple-touch-icon', 180], ['icon-192', 192], ['icon-512', 512]]) { const i = await b.newPage({ viewport: { width: z, height: z } }); await i.setContent(`<body style="margin:0"><img style="display:block" width="${z}" src="data:image/svg+xml;base64,${readFileSync('public/icon.svg').toString('base64')}">`); await i.waitForTimeout(100); writeFileSync(`public/${n}.png`, await i.screenshot()); }
-await b.close(); console.log(bad.length ? `${bad.length} FAILED` : 'all passed'); process.exit(bad.length ? 1 : 0);
+await b.close(); if (!count) bad.push('nothing was checked'); console.log(bad.length ? `${bad.length} FAILED of ${count}` : `all ${count} passed`); process.exit(bad.length ? 1 : 0);

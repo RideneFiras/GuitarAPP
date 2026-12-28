@@ -12,7 +12,7 @@ A phone-first guitar companion for people who still own a guitar and have not to
 - Songs from your Spotify playlists, a search or a link. The room takes the colour of the cover
 - Paste any chord sheet: the app keeps only the chord names and makes three levels, bass notes, easy chords (with a capo when that helps) and the chords as written
 - Six traditional songs to start with
-- A tuner, and a microphone mode that follows your guitar: melodies note by note, chords strum by strum
+- A tuner that listens all the time and follows the peg as you turn it, and playing that follows your guitar: melodies note by note, chords strum by strum
 - Your songs and your place in them are kept on the device, and across devices if you sign in with Google
 
 Chord listening is tested with synthesized strings, not yet with a real guitar in a real room. While the Spotify app is on Spotify's Personal tier, only five people can connect.

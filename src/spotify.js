@@ -5,7 +5,8 @@ const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch {
 const home = () => location.origin + '/';
 
 export const connected = () => !!get('again-spotify');
-export const disconnect = () => put('again-spotify');
+export const disconnect = () => { known = null; put('again-spotify'); };
+let known = null; // playlists already loaded, shown at once next time
 export async function connect() {
   const verifier = random(), state = 'spotify-' + random(); put('again-spotify-ask', { verifier, state });
   const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -33,10 +34,14 @@ const picture = (images) => (images?.length ? [...images].sort((a, b) => (a.widt
 const track = (t) => (t?.id && (t.type ?? 'track') === 'track' ? { id: 'sp:' + t.id, title: t.name, artist: (t.artists ?? []).map((a) => a.name).join(', '), cover: picture(t.album?.images), url: `https://open.spotify.com/track/${t.id}` } : null);
 const rows = (page) => (page.items ?? []).map((i) => track(i.item ?? i.track)).filter(Boolean);
 
-export async function playlists() { const p = await api('/me/playlists?limit=50'); return (p.items ?? []).filter(Boolean).map((x) => ({ id: x.id, title: x.name, cover: picture(x.images), count: (x.items ?? x.tracks)?.total ?? null })); }
-/** Up to 300 songs of a playlist, or of the liked songs. */
-export async function songsIn(id) {
-  let next = id === 'liked' ? '/me/tracks?limit=50' : `/playlists/${encodeURIComponent(id)}/items?limit=50`; const out = []; while (next && out.length < 300) { const p = await api(next); out.push(...rows(p)); next = p.next; } return out;
+/** Calls show(list) with everything loaded so far, first as soon as the first 50 are there. */
+export async function playlists(show) {
+  if (known) return show(known); let next = '/me/playlists?limit=50', out = [];
+  while (next && out.length < 500) { const p = await api(next); out = [...out, ...(p.items ?? []).filter(Boolean).map((x) => ({ id: x.id, title: x.name, cover: picture(x.images), count: (x.items ?? x.tracks)?.total ?? null }))]; show(out); next = p.next; } if (connected()) known = out;
+}
+/** Up to 500 songs of a playlist, or of the liked songs, handed over page by page: show(songs, done). */
+export async function songsIn(id, show) {
+  let next = id === 'liked' ? '/me/tracks?limit=50' : `/playlists/${encodeURIComponent(id)}/items?limit=50`; let n = 0; while (next) { const p = await api(next), some = rows(p); n += p.items?.length ?? 0; next = n < 500 ? p.next : null; show(some, !next); }
 }
 export async function search(q) { const p = await api('/search?' + new URLSearchParams({ q, type: 'track', limit: 10 })); return (p.tracks?.items ?? []).map(track).filter(Boolean); }
 /** Understands links and URIs: { kind: 'playlist' | 'track', id } or null. */

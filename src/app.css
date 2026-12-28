@@ -1,5 +1,5 @@
 /* The song lights the room. Everything else is near-black and white, so the cover's colour (--tint) is the only colour. */
-:root { --ink:#fff; --base:#121212; --quiet:#242424; --second:#b3b3b3; --line:#2a2a2a; --tint:#2a2a2a; --good:#74d38d; --bad:#ff8a75; --ease:cubic-bezier(.32,.72,0,1); --top:env(safe-area-inset-top,0px); --bottom:env(safe-area-inset-bottom,0px); --tabs:calc(74px + max(var(--bottom),12px)); --big:'Archivo Variable',-apple-system,sans-serif; color-scheme:dark }
+:root { --ink:#fff; --base:#121212; --quiet:#242424; --second:#b3b3b3; --line:#2a2a2a; --tint:#2a2a2a; --good:#74d38d; --bad:#ff8a75; --near:#f2cf63; --ease:cubic-bezier(.32,.72,0,1); --top:env(safe-area-inset-top,0px); --bottom:env(safe-area-inset-bottom,0px); --tabs:calc(74px + max(var(--bottom),12px)); --big:'Archivo Variable',-apple-system,sans-serif; color-scheme:dark }
 * { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent }
 html,body { height:100%; overflow:hidden; overscroll-behavior:none; background:var(--base); color:var(--ink); font:17px/1.35 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
 button, a { font:inherit; color:inherit; background:none; border:0; padding:0; text-align:left; text-decoration:none; cursor:pointer; touch-action:manipulation }
@@ -16,14 +16,16 @@ h1, h2, #letter, .say strong, .bring b, .resume b { font-family:var(--big); font
 [data-mode=songs] .bar { opacity:0; transform:translateY(-20px) } [data-mode=songs] .bar button { pointer-events:none }
 [data-mode=tune] #back { visibility:hidden }
 
-.sheet { position:fixed; z-index:2; inset:0; overflow:hidden auto; overscroll-behavior:none; pointer-events:none; scrollbar-width:none; -webkit-overflow-scrolling:touch; transition:transform .45s var(--ease), visibility 0s } .sheet::-webkit-scrollbar { display:none }
+.sheet { position:fixed; z-index:2; inset:0; overflow:hidden auto; overscroll-behavior:none; scrollbar-width:none; -webkit-overflow-scrolling:touch; transition:transform .45s var(--ease), visibility 0s } .sheet::-webkit-scrollbar { display:none }
 .sheet[data-gone] { transform:translateY(100%); visibility:hidden; transition:transform .45s var(--ease), visibility 0s .45s }
-.card { pointer-events:auto; touch-action:pan-y; position:relative; max-width:640px; min-height:calc(100% - var(--half)); margin:var(--half) auto 0; background:var(--base); border-radius:22px 22px 0 0; transition:background .5s }
+.gap { height:var(--half); touch-action:none }
+.card { touch-action:pan-y; position:relative; max-width:640px; min-height:calc(100% - var(--half)); margin:0 auto; background:var(--base); border-radius:22px 22px 0 0; transition:background .5s }
 .card[data-coloured] { background:var(--tint); --second:rgba(255,255,255,.86); --quiet:rgba(0,0,0,.26) }
 .page { padding:26px 20px calc(var(--tabs) + 24px) }
 [hidden] { display:none !important }
 .top, .head { display:flex; justify-content:space-between; align-items:center } h1 { font-size:44px; padding-bottom:4px } .head { padding:30px 0 8px } .head h2 { font-size:24px }
 #me, .plus { flex:none; width:44px; height:44px; margin-right:-6px; border-radius:22px; display:grid; place-items:center } #me b { width:36px; height:36px; border-radius:18px; display:grid; place-items:center; background:#fff; color:#121212; font-size:16px } #me svg, .plus svg { width:28px; height:28px }
+.row.wait { pointer-events:none; opacity:.5 } .row.wait b, .row.wait small { width:58%; height:13px; border-radius:4px; background:var(--quiet) } .row.wait small { width:34%; margin-top:9px } .row.wait span { flex:1 }
 .row { width:100%; display:flex; align-items:center; gap:14px; padding:8px 0 } .row:active { opacity:.55 } .row span, .resume span { min-width:0 }
 .row b { display:block; font-weight:600; letter-spacing:-.012em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .row small, .sub { font-size:15px; color:var(--second) } .row small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .art { flex:none; display:block; width:60px; height:60px; border-radius:4px; object-fit:cover; background:var(--quiet) }
@@ -52,9 +54,10 @@ input, textarea { width:100%; font:inherit; color:#fff; background:var(--quiet);
 [data-mode=play] .panel, [data-mode=tune] .panel { transform:none } [data-mode=tune] .panel { height:calc(128px + var(--tabs)); padding-bottom:var(--tabs) }
 #letter { flex:none; font-size:100px; line-height:1; min-width:70px; transition:color .1s, transform .25s var(--ease) } #letter[data-long] { font-size:66px } #letter[data-long="2"] { font-size:44px } #letter.hit { color:var(--good); transform:scale(1.08) }
 .say { min-width:0 } .say strong { display:block; font-size:31px; white-space:nowrap; letter-spacing:-.03em } .say span { font-size:19px; font-weight:500; color:var(--second); white-space:nowrap }
-.say[data-tone=good] strong { color:var(--good) } .say[data-tone=off] strong { color:var(--bad) }
-#then { margin-left:auto; align-self:flex-end; padding-bottom:24px; font-size:18px; font-weight:650; color:var(--second); white-space:nowrap } [data-mode=tune] #then, [data-mode=tune] #progress { display:none }
+.say[data-tone=good] strong { color:var(--good) } .say[data-tone=near] strong { color:var(--near) } .say[data-tone=off] strong { color:var(--bad) }
+#then { margin-left:auto; align-self:flex-end; padding-bottom:24px; font-size:18px; font-weight:650; color:var(--second); white-space:nowrap } [data-mode=tune] #then, [data-mode=tune] #progress, [data-mode=play] #meter { display:none }
 #progress { position:absolute; inset:0 0 auto; height:5px; background:#2e2e2e } #progress i { display:block; height:100%; background:#fff; transform:scaleX(0); transform-origin:left; transition:transform .3s var(--ease) }
+#meter { position:absolute; inset:0 0 auto; height:8px; background:linear-gradient(90deg,transparent 42%,#2f6b3f 42% 58%,transparent 58%) #2e2e2e } #meter i { position:absolute; left:50%; top:0; width:8px; height:22px; margin-left:-4px; border-radius:0 0 4px 4px; background:#fff; opacity:0; transition:transform .09s linear, opacity .3s } #meter[data-live] i { opacity:1 }
 #fingers span, #pegs span { position:fixed; left:0; top:0; pointer-events:none; font-weight:700 } #fingers span { color:#121212; font-family:var(--big); font-weight:800; font-size:44px; line-height:1 }
-#pegs span { font-size:22px; width:44px; height:44px; border-radius:22px; display:grid; place-items:center; background:var(--base); opacity:0; transition:opacity .25s, background .2s, color .2s } [data-mode=tune] #pegs span { opacity:1 } #pegs [data-on] { background:#fff; color:#121212 } #pegs [data-on=good] { background:var(--good) } #pegs [data-on=off] { background:var(--bad) }
+#pegs span { font-size:22px; width:44px; height:44px; border-radius:22px; display:grid; place-items:center; background:var(--base); opacity:0; transition:opacity .25s, background .2s, color .2s } [data-mode=tune] #pegs span { opacity:1 } #pegs [data-ok] { color:var(--good) } #pegs [data-on] { background:#fff; color:#121212 } #pegs [data-on=good] { background:var(--good) } #pegs [data-on=near] { background:var(--near) } #pegs [data-on=off] { background:var(--bad) }
 @media (prefers-reduced-motion:reduce) { * { transition-duration:.01ms !important } }
