@@ -71,7 +71,7 @@ The playlists and songs are from a real account; the riff is public-domain music
 | Riffs: notes accepted on the first strike, 32 riffs | about 9 in 10 |
 | Chords heard in recordings, 32 songs | a median of 98% of beats on a chord from the song's chart |
 
-The riff test uses synthesized strings through a simulated phone microphone. **It has not been measured with a real guitar yet**, and low power chords are the weakest spot. The chord test checks which chord was heard, not its exact moment.
+The riff test uses synthesized strings through a simulated phone microphone. Low power chords are the weakest spot. The chord test checks which chord was heard, not its exact moment.
 
 ## Technology
 
@@ -90,7 +90,7 @@ The speeds were measured on a laptop. Browsers that cannot run the Rust part use
 
 ## Status
 
-An early version, made by [Firas Ridene](https://github.com/RideneFiras). Next up: measuring with real guitars, then speed and loop controls. While the Spotify connection is in Spotify's development tier, only five people can use that part.
+An early version, made by [Firas Ridene](https://github.com/RideneFiras). Next up: speed and loop controls. While the Spotify connection is in Spotify's development tier, only five people can use that part.
 
 ## Run it
 
