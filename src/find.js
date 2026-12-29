@@ -51,13 +51,13 @@ export function fitChart(names, h) {
 }
 /**
  * song: { id: 'sp:...', title, artist }. `others()` may return more Spotify IDs of the same song. `say(step)` reports progress.
- * Returns { sheet, times, preview } or null when nothing is known; throws only when both sources could not be reached.
+ * Returns { sheet, times, preview } or null when nothing is known; throws when nothing was found but a source could not be reached ('busy' for one, 'offline' for both).
  */
 export async function findSong(song, { others = async () => [], say = () => {} } = {}) {
   const id = song.id.replace(/^sp:/, ''); let broken = 0;
   const chart = charts([id]).then(async (c) => (c.length ? c : charts((await others()).filter((x) => x !== id)))).catch(() => (broken++, []));
   const heard = preview(song).then(async (p) => { if (!p) return null; say('Listening to it'); return { ...p, ...(await hearIt(p.audio)) }; }).catch(() => (broken++, null));
-  const [found, h] = await Promise.all([chart, heard]); if (!found.length && !h?.beats.length) { if (broken === 2) throw new Error('offline'); return null; }
+  const [found, h] = await Promise.all([chart, heard]); if (!found.length && !h?.beats.length) { if (broken) throw new Error(broken === 2 ? 'offline' : 'busy'); return null; }
   const times = h ? runs(h) : null, extra = { times, preview: h ? { audio: h.audio, page: h.page } : null, ...(h?.cover && { cover: h.cover }) };
   if (found.length) { const all = found.map((c) => ({ c, ...(h ? fitChart(c.filter((n) => n[0] !== '§'), h) : { capo: 0, fit: 0 }) })).sort((a, b) => b.fit - a.fit || b.c.length - a.c.length)[0]; return { ...extra, sheet: [...(all.capo ? [`capo:${all.capo}`] : []), ...all.c] }; }
   if (times.length < 1) return null; return { ...extra, sheet: ['~', ...times.map(([, r, k]) => nameFrom(r, k))] };

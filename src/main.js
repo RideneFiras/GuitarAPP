@@ -99,7 +99,7 @@ async function work(s, back) {
     const p = first, f = await busyWith.get(s.id).catch((e) => ({ failed: e })), row = library.all()[s.id]; if (!row || row.removed) return; if (f?.failed && !p?.tab) throw f.failed;
     if ((f && !f.failed) || p?.tab) { const r = library.put({ id: s.id, ...(f?.failed ? {} : f ?? { times: null }), ...(row.cover && { cover: row.cover }), ...judged(p, f?.times) }); fresh.set(r.id, r); later(); if (here()) { chosen = false; open(library.playable(r), back); } return; }
     if (here()) stuck('This one is not in the chart collection and has no preview to listen to.');
-  } catch (e) { console.error(e); if (here()) stuck('The song could not be looked up. Check your connection.', true); }
+  } catch (e) { console.error(e); if (here()) stuck(e.message === 'busy' ? 'The chord collection is not answering right now. Try again in a few minutes.' : 'The song could not be looked up. Check your connection.', true); }
 }
 /** The stored guitar part for a song, null when there is none, undefined when that is not known. */
 async function partFor(s) { if (!parts.count()) return undefined; const hit = s.id.startsWith('lib:') ? { id: s.id.slice(4) } : parts.match({ title: s.title, artist: s.by }); if (!hit) return null; try { return await parts.fetchPart(hit.id); } catch { return undefined; } }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fitChart, fromChart, readChart, runs, sameSong } from './find.js';
+import { findSong, fitChart, fromChart, readChart, runs, sameSong } from './find.js';
 import { RATE, transcribe } from './transcribe.js';
 import { outline, playable } from './library.js';
 import { shapeOf } from './shapes.js';
@@ -28,4 +28,10 @@ test('a loop that stops early is still shown as a loop', () => expect(outline(['
 test('without a capo nothing asks for one, and "as written" keeps the pitch of the recording', () => {
   const row = { id: 'sp:x', title: 'x', artist: 'y', sheet: ['capo:2', 'Am', 'G', 'C', 'F'] }, a = playable(row, true), b = playable(row, false); expect(a.capo.full).toBe(2); expect(b.capo).toEqual({ notes: 0, chords: 0, full: 0 }); expect(b.full.map((x) => x.chord)).toEqual(['Bm', 'A', 'D', 'G']);
   expect(b.wantsCapo && b.capoFree).toBe(true); expect(b.lower).toBeLessThanOrEqual(4); expect(playable({ ...row, sheet: ['G', 'C', 'D'] }, false).wantsCapo).toBe(false);
+});
+
+test('a source that does not answer is not taken for a missing song', async () => {
+  const real = globalThis.fetch, empty = { ok: true, json: async () => ({ results: [], rows: [] }) }, down = { ok: false, status: 503 }, song = { id: 'sp:1WbhIxkn5ECsOwUm795iX1', title: 'x', artist: 'y' };
+  const ask = (charts, apple) => { globalThis.fetch = async (u) => (String(u).includes('huggingface') ? charts : apple); return findSong(song); };
+  try { await expect(ask(down, empty)).rejects.toThrow('busy'); await expect(ask(down, down)).rejects.toThrow('offline'); await expect(ask(empty, empty)).resolves.toBeNull(); } finally { globalThis.fetch = real; }
 });

@@ -8,5 +8,5 @@ export function phone(x, sr, { cut = 180, volume = 0.03, hiss = 0.0006, rand = M
 }
 /** A strum: uneven strings, each `cents` or less out of tune. */
 export function strumSound(frets, sr, { seconds = 1.2, cents = 12, rand = Math.random } = {}) {
-  const out = new Float32Array(Math.round(sr * seconds)); let k = 0; frets.forEach((f, i) => { if (f === null) return; const g = 0.6 + rand() * 0.4, d = Math.round(k++ * 0.011 * sr); pluckSamples(OPEN6[i] + f + ((rand() * 2 - 1) * cents) / 100, sr, seconds).forEach((v, j) => { if (j + d < out.length) out[j + d] += v * g; }); }); return out;
+  const out = new Float32Array(Math.round(sr * seconds)); let k = 0; frets.forEach((f, i) => { if (f === null) return; const g = 0.6 + rand() * 0.4, d = Math.round(k++ * 0.011 * sr); pluckSamples(OPEN6[i] + f + ((rand() * 2 - 1) * cents) / 100, sr, seconds, rand).forEach((v, j) => { if (j + d < out.length) out[j + d] += v * g; }); }); return out;
 }
