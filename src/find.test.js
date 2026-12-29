@@ -40,3 +40,9 @@ test('a song Apple does not have is looked for at Deezer, by its number', async 
   const real = globalThis.fetch, asked = []; globalThis.fetch = async (u) => { asked.push(String(u)); return { ok: true, json: async () => (String(u).startsWith('/api/deezer/search') ? { data: [{ id: 1, preview: 'p1', title: 'Glasshouse', artist: { name: 'Someone Else' } }, { id: 7, preview: 'p7', title: 'Glasshouse', artist: { name: 'The Quiet Arcade' } }] } : String(u).startsWith('/api/deezer/track') ? { preview: 'https://fresh' } : { results: [], rows: [] }) }; };
   try { await findSong({ id: 'sp:1WbhIxkn5ECsOwUm795iX1', title: 'Glasshouse', artist: 'The Quiet Arcade' }).catch(() => {}); expect(asked).toContain('/api/deezer/track/7'); expect(asked.at(-1)).toBe('https://fresh'); expect(await audioAt('https://a/b.m4a')).toBe('https://a/b.m4a'); } finally { globalThis.fetch = real; }
 });
+
+test('packed charts come out as they went in, from the row their ID leads to', async () => {
+  const { deflateRawSync } = await import('node:zlib'), { shelfOf, unpackShelf, SHELVES } = await import('./shelf.js'), a = '1WbhIxkn5ECsOwUm795iX1', b = '3iVcZ5G6tvkXZkZKlMpIUs';
+  const m = await unpackShelf(deflateRawSync(`${a} <verse_1> C G Amin F\n${a} D A\n${b} E B`).toString('base64')); expect([...m]).toEqual([[a, ['<verse_1> C G Amin F', 'D A']], [b, ['E B']]]);
+  expect(shelfOf(a)).toBe(shelfOf(a)); expect(shelfOf(b)).not.toBe(shelfOf(a)); expect(shelfOf(b)).toBeLessThan(SHELVES);
+});

@@ -1,7 +1,9 @@
 // Finds out how a song goes, without asking the player anything. Two sources, used together:
 //  1. Chordonomicon, an open collection of chord charts that can be looked up by Spotify ID.
 //  2. The song's public 30-second preview, which the app listens to on the device (see transcribe.js).
+import * as account from './account.js';
 import { nameFrom, read } from './shapes.js';
+import { shelfOf, unpackShelf } from './shelf.js';
 import { RATE } from './transcribe.js';
 const HOSTS = ['Musictheory94/Chordonomicon', 'avgtrash/Chordonomicon'], mod = (n) => ((n % 12) + 12) % 12;
 const quick = async (url, ms) => { const r = await fetch(url, { signal: AbortSignal.timeout?.(ms) }); if (!r.ok) throw new Error('answer ' + r.status); return r; };
@@ -19,8 +21,13 @@ export function readChart(text) {
   for (const w of text.split(/\s+/)) { const p = /^<([a-z-]+)_(\d+)>$/.exec(w); if (p) { if (out.at(-1)?.[0] === '§') out.pop(); out.push(`§${PART[p[1]] ?? 'Part'}${last[p[1]] > 1 ? ' ' + p[2] : ''}`); } else { const c = fromChart(w); if (c) out.push(c); } }
   if (out.at(-1)?.[0] === '§') out.pop(); return out.slice(0, 500);
 }
+/** From the app's own table, null when it cannot be asked. */
+async function stored(ids) {
+  try { const rows = await Promise.race([account.shelves([...new Set(ids.map(shelfOf))]), new Promise((_, no) => setTimeout(no, 6000, new Error('slow')))]); if (!rows) return null; const all = await Promise.all(rows.map((r) => unpackShelf(r.data))); return ids.flatMap((id) => all.flatMap((m) => m.get(id) ?? [])); } catch { return null; }
+}
 async function charts(ids) {
   const where = ids.filter((i) => /^[A-Za-z0-9]{10,40}$/.test(i)).map((i) => `"spotify_song_id"='${i}'`).join(' OR '); if (!where) return [];
+  const own = await stored(ids); if (own) return own.map(readChart).filter((c) => c.length > 3);
   return Promise.any(HOSTS.map(async (dataset) => { const j = await (await quick('https://datasets-server.huggingface.co/filter?' + new URLSearchParams({ dataset, config: 'default', split: 'train', where, length: 20 }), 9000)).json(); return j.rows.map((r) => readChart(r.row.chords ?? '')).filter((c) => c.length > 3); })); // two copies of the same collection, whichever answers first
 }
 export const plain = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s[-–(\[].*$/, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, '');

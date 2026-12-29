@@ -45,6 +45,8 @@ export async function pull(table) {
 /** Songs with a guitar part, as [id, artist, title, genre, level]; empty for accounts that may not read them. */
 export async function partsIndex() { const { data, error } = await (await db()).rpc('parts_index'); if (error) throw error; return data ?? []; }
 export async function part(id) { const { data, error } = await (await db()).from('parts').select('id,bpm,down,colour,riff,cuts,tab').eq('id', id).maybeSingle(); if (error) throw error; return data; }
+/** Rows of packed chord charts; null for visitors and accounts that may not read them. */
+export async function shelves(numbers) { if (!user) return null; const { data, error } = await (await db()).from('charts').select('shelf,data').in('shelf', numbers); if (error) throw error; return data?.length ? data : null; }
 export async function push(table, rows) {
   if (!user || !rows.length) return; const { error } = await (await db()).from(table).upsert(rows.map((r) => ({ ...Object.fromEntries(COLUMNS[table].split(',').map((k) => [k, r[k]])), user_id: user.id }))); if (error) throw error;
 }

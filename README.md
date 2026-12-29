@@ -2,6 +2,18 @@
   <a href="https://guitarapp-preview.vercel.app"><img src="docs/screens/hero.png" alt="again. You used to play. Pick it up again. Three phones show the page of a song from Spotify, a riff being played and a list of Spotify playlists."></a>
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/WebAssembly-654FF0?style=for-the-badge&logo=webassembly&logoColor=white" alt="WebAssembly">
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript">
+  <img src="https://img.shields.io/badge/WebGL2-990000?style=for-the-badge&logo=webgl&logoColor=white" alt="WebGL2">
+  <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite">
+  <img src="https://img.shields.io/badge/Supabase-1F1F1F?style=for-the-badge&logo=supabase&logoColor=3FCF8E" alt="Supabase">
+  <img src="https://img.shields.io/badge/Spotify_API-1DB954?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify API">
+  <img src="https://img.shields.io/badge/Vitest-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest">
+  <img src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel">
+</p>
+
 <p align="center"><b><a href="https://guitarapp-preview.vercel.app">Open the app</a></b> on your phone, then Share > Add to Home Screen.</p>
 
 # again
@@ -50,7 +62,7 @@ The playlists and songs are from a real account; the riff is public-domain music
 
 **Hearing a guitar through a phone** is the hard part, because phone microphones lose most of the low strings. A single note is recognised by its pitch and by what the pluck added to the strings already ringing. Notes played together are compared with the shape you were asked for, the same shape a few frets away and the other shapes in the song. The arithmetic runs in Rust, compiled to WebAssembly (`listen/`), about 40 times a second and in under a millisecond each time on a laptop.
 
-**Finding the chords** takes two sources. The app looks up the song in [Chordonomicon](https://arxiv.org/abs/2410.22046), an open collection of chord charts, and listens to its public 30-second preview on the device to work out the key, the timing and the capo.
+**Finding the chords** takes two sources. The app looks up the song in [Chordonomicon](https://arxiv.org/abs/2410.22046), an open collection of chord charts, and listens to its public 30-second preview on the device to work out the key, the timing and the capo. Without a chart, the chords come from the preview alone.
 
 **Your songs and progress** stay on the phone. Sign in with Google and they follow you to other devices, through Supabase.
 
@@ -60,6 +72,21 @@ The playlists and songs are from a real account; the riff is public-domain music
 | Chords heard in recordings, 32 songs | a median of 98% of beats on a chord from the song's chart |
 
 The riff test uses synthesized strings through a simulated phone microphone. **It has not been measured with a real guitar yet**, and low power chords are the weakest spot. The chord test checks which chord was heard, not its exact moment.
+
+## Technology
+
+| Part | Made with | Why |
+| --- | --- | --- |
+| Listening | **Rust**, compiled to WebAssembly with SIMD | Finds the ringing notes about 7 times faster than the same sums in JavaScript, and the pitch twice as fast |
+| Guitar neck and falling notes | WebGL2 and canvas | The graphics chip does the drawing |
+| Sound | Web Audio, plucked-string synthesis | No samples to download |
+| Chords from a recording | JavaScript in a web worker | Runs on the device, away from the screen |
+| App | Plain JavaScript modules and Vite, no framework | Small, opens fast, installs from the browser |
+| Accounts, progress, songs | Supabase: Postgres with row level security, Google sign-in | Everyone can only read their own rows |
+| Songs and playlists | Spotify Web API with PKCE | No secret in the app |
+| Checks | Vitest and Playwright | A simulated guitarist plays through a simulated phone microphone |
+
+The speeds were measured on a laptop. Browsers that cannot run the Rust part use the JavaScript version, and a test keeps the two in agreement.
 
 ## Status
 
@@ -76,7 +103,7 @@ node scripts/listen.mjs  # only after changing listen/, needs Rust with wasm32-u
 node scripts/screens.mjs # takes the riff and tuner pictures again
 ```
 
-Built with plain JavaScript modules, Rust, Vite, WebGL2, Web Audio, [pitchy](https://github.com/ianprime0509/pitchy) and Supabase. The keys in `src/account.js` and `src/spotify.js` are public ones; access rules live in `supabase/migrations/`.
+The JavaScript pitch detection is [pitchy](https://github.com/ianprime0509/pitchy). The keys in `src/account.js` and `src/spotify.js` are public ones; access rules live in `supabase/migrations/`.
 
 ## Guitar parts
 
@@ -91,7 +118,7 @@ node scripts/parts/build.mjs archive.tar.gz parts.jsonl
 <details>
 <summary><b>Data, privacy and research</b></summary>
 
-- Chord charts come from Chordonomicon (Kantarelis et al., 2024), through copies on Hugging Face marked CC BY-NC 4.0, so this app is for non-commercial use. Previews come from Apple's public search, and from Deezer's when Apple does not have the song.
+- Chord charts come from Chordonomicon (Kantarelis et al., 2024), through copies on Hugging Face marked CC BY-NC 4.0, so this app is for non-commercial use. Listed accounts get them from a packed private table instead (`scripts/charts.mjs`), which does not depend on Hugging Face being up. Previews come from Apple's public search, and from Deezer's when Apple does not have the song.
 - Test mode, off by default, records the microphone, logs what the app heard and sends both to the developer, to improve the listening. The [privacy page](https://guitarapp-preview.vercel.app/privacy.html) says what is kept and where.
 - Notes on open-source building blocks and song data are in [docs/RESEARCH.md](docs/RESEARCH.md). The first three design studies are in `concepts/`.
 
