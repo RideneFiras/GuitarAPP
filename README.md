@@ -48,7 +48,7 @@ The playlists and songs are from a real account; the riff is public-domain music
 
 **The neck** is drawn in WebGL. The strings can be pulled, plucked and strummed, and they sound through plucked-string synthesis, not samples.
 
-**Hearing a guitar through a phone** is the hard part, because phone microphones lose most of the low strings. A single note is recognised by its pitch and by what the pluck added to the strings already ringing. Notes played together are compared with the shape you were asked for, the same shape a few frets away and the other shapes in the song.
+**Hearing a guitar through a phone** is the hard part, because phone microphones lose most of the low strings. A single note is recognised by its pitch and by what the pluck added to the strings already ringing. Notes played together are compared with the shape you were asked for, the same shape a few frets away and the other shapes in the song. The arithmetic runs in Rust, compiled to WebAssembly (`listen/`), about 40 times a second and in under a millisecond each time on a laptop.
 
 **Finding the chords** takes two sources. The app looks up the song in [Chordonomicon](https://arxiv.org/abs/2410.22046), an open collection of chord charts, and listens to its public 30-second preview on the device to work out the key, the timing and the capo.
 
@@ -72,10 +72,11 @@ npm install
 npm run dev              # http://127.0.0.1:5280
 npm test                 # unit tests, including the pretend guitar player
 npm run check            # behaviour checks in a browser, with npm run dev running
+node scripts/listen.mjs  # only after changing listen/, needs Rust with wasm32-unknown-unknown
 node scripts/screens.mjs # takes the riff and tuner pictures again
 ```
 
-Built with plain JavaScript modules, Vite, WebGL2, Web Audio, [pitchy](https://github.com/ianprime0509/pitchy) and Supabase. The keys in `src/account.js` and `src/spotify.js` are public ones; access rules live in `supabase/migrations/`.
+Built with plain JavaScript modules, Rust, Vite, WebGL2, Web Audio, [pitchy](https://github.com/ianprime0509/pitchy) and Supabase. The keys in `src/account.js` and `src/spotify.js` are public ones; access rules live in `supabase/migrations/`.
 
 ## Guitar parts
 
@@ -90,10 +91,10 @@ node scripts/parts/build.mjs archive.tar.gz parts.jsonl
 <details>
 <summary><b>Data, privacy and research</b></summary>
 
-- Chord charts come from Chordonomicon (Kantarelis et al., 2024), through copies on Hugging Face marked CC BY-NC 4.0, so this app is for non-commercial use. Previews come from Apple's public search.
+- Chord charts come from Chordonomicon (Kantarelis et al., 2024), through copies on Hugging Face marked CC BY-NC 4.0, so this app is for non-commercial use. Previews come from Apple's public search, and from Deezer's when Apple does not have the song.
 - Test mode, off by default, records the microphone, logs what the app heard and sends both to the developer, to improve the listening. The [privacy page](https://guitarapp-preview.vercel.app/privacy.html) says what is kept and where.
 - Notes on open-source building blocks and song data are in [docs/RESEARCH.md](docs/RESEARCH.md). The first three design studies are in `concepts/`.
 
 </details>
 
-<sub>Not affiliated with or endorsed by Spotify, Google, Apple or Hugging Face.</sub>
+<sub>Not affiliated with or endorsed by Spotify, Google, Apple, Deezer or Hugging Face.</sub>

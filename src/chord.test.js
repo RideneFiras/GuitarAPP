@@ -3,6 +3,8 @@ import { CHORDS } from './songs.js';
 import { findChord, WINDOW } from './chord.js';
 import { shapeOf } from './shapes.js';
 import { phone, strumSound } from './phone.js';
+import { ready } from './listen.js';
+await ready; // hear with the Rust ear, as the app does
 const SR = 48000;
 beforeEach(() => { let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }); // repeatable
 /** What the app has heard `after` seconds into a strum. */

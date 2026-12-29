@@ -1,7 +1,8 @@
 // The song's 30-second preview, played in pieces: from one chord change to the next, or right through.
 import { wake } from './audio.js';
+import { audioAt } from './find.js';
 let have = null, now = null;
-export async function load(url) { if (have?.url === url) return have.buf; const r = await fetch(url, { signal: AbortSignal.timeout?.(15000) }); if (!r.ok) throw new Error('recording ' + r.status); const buf = await wake().decodeAudioData(await r.arrayBuffer()); have = { url, buf }; return buf; }
+export async function load(url) { if (have?.url === url) return have.buf; const r = await fetch(await audioAt(url), { signal: AbortSignal.timeout?.(15000) }); if (!r.ok) throw new Error('recording ' + r.status); const buf = await wake().decodeAudioData(await r.arrayBuffer()); have = { url, buf }; return buf; }
 /** Plays from `from` to `to` seconds. `rate` below 1 plays it slower and lower, to match easier chords without a capo. */
 export function play(from, to, rate = 1) {
   stop(); const ctx = wake(), src = new AudioBufferSourceNode(ctx, { buffer: have.buf, playbackRate: rate }), g = new GainNode(ctx, { gain: 0 }), t = ctx.currentTime + 0.01, end = t + (to - from) / rate;

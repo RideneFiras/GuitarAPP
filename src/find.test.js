@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findSong, fitChart, fromChart, readChart, runs, sameSong } from './find.js';
+import { audioAt, findSong, fitChart, fromChart, readChart, runs, sameSong } from './find.js';
 import { RATE, transcribe } from './transcribe.js';
 import { outline, playable } from './library.js';
 import { shapeOf } from './shapes.js';
@@ -31,7 +31,12 @@ test('without a capo nothing asks for one, and "as written" keeps the pitch of t
 });
 
 test('a source that does not answer is not taken for a missing song', async () => {
-  const real = globalThis.fetch, empty = { ok: true, json: async () => ({ results: [], rows: [] }) }, down = { ok: false, status: 503 }, song = { id: 'sp:1WbhIxkn5ECsOwUm795iX1', title: 'x', artist: 'y' };
+  const real = globalThis.fetch, empty = { ok: true, json: async () => ({ results: [], rows: [], data: [] }) }, down = { ok: false, status: 503 }, song = { id: 'sp:1WbhIxkn5ECsOwUm795iX1', title: 'x', artist: 'y' };
   const ask = (charts, apple) => { globalThis.fetch = async (u) => (String(u).includes('huggingface') ? charts : apple); return findSong(song); };
   try { await expect(ask(down, empty)).rejects.toThrow('busy'); await expect(ask(down, down)).rejects.toThrow('offline'); await expect(ask(empty, empty)).resolves.toBeNull(); } finally { globalThis.fetch = real; }
+});
+
+test('a song Apple does not have is looked for at Deezer, by its number', async () => {
+  const real = globalThis.fetch, asked = []; globalThis.fetch = async (u) => { asked.push(String(u)); return { ok: true, json: async () => (String(u).startsWith('/api/deezer/search') ? { data: [{ id: 1, preview: 'p1', title: 'Glasshouse', artist: { name: 'Someone Else' } }, { id: 7, preview: 'p7', title: 'Glasshouse', artist: { name: 'The Quiet Arcade' } }] } : String(u).startsWith('/api/deezer/track') ? { preview: 'https://fresh' } : { results: [], rows: [] }) }; };
+  try { await findSong({ id: 'sp:1WbhIxkn5ECsOwUm795iX1', title: 'Glasshouse', artist: 'The Quiet Arcade' }).catch(() => {}); expect(asked).toContain('/api/deezer/track/7'); expect(asked.at(-1)).toBe('https://fresh'); expect(await audioAt('https://a/b.m4a')).toBe('https://a/b.m4a'); } finally { globalThis.fetch = real; }
 });

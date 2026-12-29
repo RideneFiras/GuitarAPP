@@ -1,5 +1,6 @@
 import { PitchDetector } from 'pitchy';
 import { energies, findChord, LOW, together, WINDOW } from './chord.js';
+import { pitch } from './listen.js';
 // Turns raw pitch readings into steady, forgiving answers. Pure logic, so it can be tested without a microphone.
 export const GOOD = 8, LEAVE = 14, NEAR = 25, FAR = 34; // cents: in tune up to GOOD, until past LEAVE; "a bit" up to NEAR, until past FAR
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -109,7 +110,7 @@ export class Ear {
     if (job.kind === 'pick' || job.picking) { const now = this.tick++ % 2 === 0 && energies(buf, this.rate); if (now) { const v = this.picks.feed(now, job.want, job.among ?? [], t); if (job.kind === 'pick') out.verdict = v; } return out; }
     if (job.kind === 'wait') return out; if (job.kind === 'chord') { if (this.tick++ % 2 === 0) { const c = loud ? findChord(buf, this.rate, { ...job, tell }) : null; out.name = c?.name ?? null; out.verdict = this.chords.feed(out.name, job.want, t); } return out; }
     const now = job.kind === 'riff' && this.tick++ % 2 === 0 ? energies(buf, this.rate) : null, added = now && this.picks.feed(now, job.want, job.among, t); // two ways of listening: the pitch, and what a pluck added to the ringing
-    if (loud) { const [f, clarity] = this.det.findPitch(buf.subarray(buf.length - SHORT), this.rate); if (clarity > 0.86 && f > 60 && f < 1100) out.pitch = { hz: f, exact: 69 + 12 * Math.log2(f / 440), clarity, level }; }
+    if (loud) { const [f, clarity] = pitch(buf, this.rate) ?? this.det.findPitch(buf.subarray(buf.length - SHORT), this.rate); if (clarity > 0.86 && f > 60 && f < 1100) out.pitch = { hz: f, exact: 69 + 12 * Math.log2(f / 440), clarity, level }; }
     if (job.kind === 'tune') out.tune = this.tuner.feed(out.pitch, t); if (job.kind === 'note') out.verdict = this.melody.feed(out.pitch, job.want);
     if (job.kind === 'riff') { if (now) this.grips.last = now; const m = this.melody.feed(out.pitch, job.want); if (added === 'right' || m === 'right') { out.verdict = 'right'; this.picks.live = this.grips.live = false; Object.assign(this.melody, { done: job.want, fresh: false, held: 0 }); } else if (added === 'wrong') out.verdict = 'wrong'; } return out;
   }

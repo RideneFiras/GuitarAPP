@@ -4,6 +4,8 @@ import { Ear, WINDOW } from './ear.js';
 import { pluckSamples } from './string.js';
 import { phone, strumSound } from './phone.js';
 import { alike, candidates, cuts, pack, riff, tab } from '../scripts/parts/guitar.mjs';
+import { ready } from './listen.js';
+await ready; // hear with the Rust ear, as the app does
 const OPEN = { 1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40 }, SR = 48000; let seed = 7; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 test('names what is played together', () => { expect(nameTogether([43, 50])).toBe('G5'); expect(nameTogether([50, 55])).toBe('G5'); expect(nameTogether([45, 52, 57, 60, 64])).toBe('Am'); expect(nameTogether([55, 59])).toBe('G B'); expect(nameTogether([40, 52])).toBe('E'); });

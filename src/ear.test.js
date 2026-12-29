@@ -4,6 +4,8 @@ import { OPEN6, phone, strumSound } from './phone.js';
 import { pluckSamples } from './string.js';
 import { CHORDS } from './songs.js';
 import { shapeOf } from './shapes.js';
+import { ready } from './listen.js';
+await ready; // hear with the Rust ear, as the app does
 const SR = 48000, OPEN = { 1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40 }, PHONES = [{}, { volume: 0.008, hiss: 0.0006 }, { cut: 300 }, { cut: 20, volume: 0.2 }];
 beforeEach(() => { let a = 11; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; });
 /** Plays a tape to the ear exactly as the app does. `job(i)` gets the number of right answers so far. */

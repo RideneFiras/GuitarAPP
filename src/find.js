@@ -20,16 +20,24 @@ export function readChart(text) {
   if (out.at(-1)?.[0] === '§') out.pop(); return out.slice(0, 500);
 }
 async function charts(ids) {
-  const where = ids.filter((i) => /^[A-Za-z0-9]{10,40}$/.test(i)).map((i) => `"spotify_song_id"='${i}'`).join(' OR '); if (!where) return []; let failed;
-  for (const dataset of HOSTS) try { const j = await (await quick('https://datasets-server.huggingface.co/filter?' + new URLSearchParams({ dataset, config: 'default', split: 'train', where, length: 20 }), 9000)).json(); return j.rows.map((r) => readChart(r.row.chords ?? '')).filter((c) => c.length > 3); } catch (e) { failed = e; } throw failed;
+  const where = ids.filter((i) => /^[A-Za-z0-9]{10,40}$/.test(i)).map((i) => `"spotify_song_id"='${i}'`).join(' OR '); if (!where) return [];
+  return Promise.any(HOSTS.map(async (dataset) => { const j = await (await quick('https://datasets-server.huggingface.co/filter?' + new URLSearchParams({ dataset, config: 'default', split: 'train', where, length: 20 }), 9000)).json(); return j.rows.map((r) => readChart(r.row.chords ?? '')).filter((c) => c.length > 3); })); // two copies of the same collection, whichever answers first
 }
 export const plain = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s[-–(\[].*$/, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, '');
 /** The recording's preview, only if title and artist really match. */
 export function sameSong(want, got) { const a = plain(want.title), b = plain(got.trackName ?? ''), by = want.artist.split(',').map(plain).filter(Boolean), other = plain(got.artistName ?? ''); return !!a && a === b && by.some((x) => other.includes(x) || x.includes(other)) && !/karaoke|tribute|made famous/i.test(`${got.trackName} ${got.collectionName ?? ''}`); }
-async function preview(song) {
+async function apple(song) {
   const term = `${song.title.replace(/\s[-–(\[].*$/, '')} ${song.artist.split(',')[0]}`, j = await (await quick('https://itunes.apple.com/search?' + new URLSearchParams({ term, media: 'music', entity: 'song', limit: 15 }), 8000)).json();
   const hit = j.results.filter((r) => r.previewUrl && sameSong(song, r)).sort((a, b) => /live|remix|acoustic/i.test(a.trackName + a.collectionName) - /live|remix|acoustic/i.test(b.trackName + b.collectionName))[0]; return hit && { audio: hit.previewUrl, page: hit.trackViewUrl, cover: hit.artworkUrl100?.replace('100x100', '300x300') };
 }
+/** Deezer knows some songs that Apple does not. Its addresses only work for a while, so the number of the song is kept instead. */
+async function deezer(song) {
+  const q = `${song.title.replace(/\s[-–(\[].*$/, '')} ${song.artist.split(',')[0]}`, j = await (await quick('/api/deezer/search?' + new URLSearchParams({ q, limit: 15 }), 8000)).json(); if (!j.data) throw new Error('deezer');
+  const hit = j.data.find((r) => r.preview && sameSong(song, { trackName: r.title, artistName: r.artist.name, collectionName: r.album?.title })); return hit && { audio: 'deezer:' + hit.id, page: hit.link, cover: hit.album?.cover_medium };
+}
+async function preview(song) { let failed; for (const from of [apple, deezer]) try { const p = await from(song); if (p) return p; } catch (e) { failed = e; } if (failed) throw failed; return null; }
+/** Where the preview can be loaded right now. */
+export async function audioAt(audio) { if (!audio.startsWith('deezer:')) return audio; const j = await (await quick('/api/deezer/track/' + audio.slice(7), 8000)).json(); if (!j.preview) throw new Error('no preview'); return j.preview; }
 /** One channel at RATE, from a buffer at 4 x RATE. */
 function shrink(b) {
   const n = 32, h = Array.from({ length: 2 * n + 1 }, (_, i) => { const x = i - n, s = x ? Math.sin(Math.PI * x * 0.23) / (Math.PI * x) : 0.23; return s * (0.5 + 0.5 * Math.cos((Math.PI * x) / n)); }), ch = Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c)), out = new Float32Array(Math.floor(b.length / 4));
@@ -51,14 +59,14 @@ export function fitChart(names, h) {
 }
 /**
  * song: { id: 'sp:...', title, artist }. `others()` may return more Spotify IDs of the same song. `say(step)` reports progress.
- * Returns { sheet, times, preview } or null when nothing is known; throws when nothing was found but a source could not be reached ('busy' for one, 'offline' for both).
+ * Returns { sheet, times, preview, late } or null when nothing is known; late: the collection did not answer, so a real chart may still turn up; throws when nothing was found but a source could not be reached ('busy' for one, 'offline' for both).
  */
 export async function findSong(song, { others = async () => [], say = () => {} } = {}) {
-  const id = song.id.replace(/^sp:/, ''); let broken = 0;
-  const chart = charts([id]).then(async (c) => (c.length ? c : charts((await others()).filter((x) => x !== id)))).catch(() => (broken++, []));
-  const heard = preview(song).then(async (p) => { if (!p) return null; say('Listening to it'); return { ...p, ...(await hearIt(p.audio)) }; }).catch(() => (broken++, null));
+  const id = song.id.replace(/^sp:/, ''); let broken = 0, late = false;
+  const chart = charts([id]).then(async (c) => (c.length ? c : charts((await others()).filter((x) => x !== id)))).catch(() => (broken++, (late = true), []));
+  const heard = preview(song).then(async (p) => { if (!p) return null; say('Listening to it'); return { ...p, ...(await hearIt(await audioAt(p.audio))) }; }).catch(() => (broken++, null));
   const [found, h] = await Promise.all([chart, heard]); if (!found.length && !h?.beats.length) { if (broken) throw new Error(broken === 2 ? 'offline' : 'busy'); return null; }
   const times = h ? runs(h) : null, extra = { times, preview: h ? { audio: h.audio, page: h.page } : null, ...(h?.cover && { cover: h.cover }) };
   if (found.length) { const all = found.map((c) => ({ c, ...(h ? fitChart(c.filter((n) => n[0] !== '§'), h) : { capo: 0, fit: 0 }) })).sort((a, b) => b.fit - a.fit || b.c.length - a.c.length)[0]; return { ...extra, sheet: [...(all.capo ? [`capo:${all.capo}`] : []), ...all.c] }; }
-  if (times.length < 1) return null; return { ...extra, sheet: ['~', ...times.map(([, r, k]) => nameFrom(r, k))] };
+  if (times.length < 1) return null; return { ...extra, late, sheet: ['~', ...times.map(([, r, k]) => nameFrom(r, k))] };
 }
