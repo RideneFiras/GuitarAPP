@@ -92,9 +92,11 @@ function chart() { const el = $('#chart'); if (el && level === 'riff') return vo
 /** Finds the song's chords while the page is open, then shows it ready to play. */
 const busyWith = new Map();
 async function work(s, back) {
+  // A stored guitar part can be played at once; the chords and the check against the recording follow while the page is open (see enrich).
+  const first = await partFor(s); if (first?.tab) { const now = library.all()[s.id]; if (!now || now.removed) return; const r = library.tuck(s.id, { part: first }); if (song === s && !$('#detail').hidden && $('.working')) { chosen = false; open(library.playable(r), back); } return; }
   const here = () => song === s && !$('#detail').hidden && $('.working'), say = (t) => here() && ($('.working').textContent = t); if (!busyWith.has(s.id)) busyWith.set(s.id, findSong({ id: s.id, title: s.title, artist: s.by }, { say, others: () => (spotify.connected() ? spotify.versions(s.title, s.by) : []) }).finally(() => busyWith.delete(s.id)));
   try {
-    const [p, f] = await Promise.all([partFor(s), busyWith.get(s.id).catch((e) => ({ failed: e }))]), row = library.all()[s.id]; if (!row || row.removed) return; if (f?.failed && !p?.tab) throw f.failed;
+    const p = first, f = await busyWith.get(s.id).catch((e) => ({ failed: e })), row = library.all()[s.id]; if (!row || row.removed) return; if (f?.failed && !p?.tab) throw f.failed;
     if ((f && !f.failed) || p?.tab) { const r = library.put({ id: s.id, ...(f?.failed ? {} : f ?? { times: null }), ...(row.cover && { cover: row.cover }), ...judged(p, f?.times) }); fresh.set(r.id, r); later(); if (here()) { chosen = false; open(library.playable(r), back); } return; }
     if (here()) stuck('This one is not in the chart collection and has no preview to listen to.');
   } catch (e) { console.error(e); if (here()) stuck('The song could not be looked up. Check your connection.', true); }
@@ -109,8 +111,8 @@ async function enrich(id) {
   const row = library.all()[id], hears = row?.times === undefined, looks = row?.part === undefined && parts.count(); if (!row || !(hears || looks) || enriching.has(id)) return; enriching.add(id);
   try {
     const s = { id, title: row.title, by: row.artist }, [f, p] = await Promise.all([hears ? findSong({ id, title: s.title, artist: s.by }, { others: () => (spotify.connected() ? spotify.versions(s.title, s.by) : []) }).catch(() => undefined) : null, looks ? partFor(s) : undefined]);
-    const now = library.all()[id], got = { ...(hears && f !== undefined && { times: f?.times ?? null, preview: f?.preview ?? null, ...(!now?.cover && f?.cover && { cover: f.cover }), ...(!now?.sheet.length && f && { sheet: f.sheet }) }), ...judged(p, hears ? f?.times : row.times) }; if (!now || now.removed || !Object.keys(got).length) return;
-    const r = library.tuck(id, got); if (song.id === id && mode === 'songs' && !$('#detail').hidden && !$('#sheet-text') && !$('.working')) { const y = sheet.scroll; open(library.playable(r), goBack); sheet.scroll = y; }
+    const now = library.all()[id], got = { ...(hears && f !== undefined && { times: f?.times ?? null, preview: f?.preview ?? null, ...(!now?.cover && f?.cover && { cover: f.cover }), ...(!now?.sheet.length && f && { sheet: f.sheet }) }), ...judged(looks ? p : hears && f !== undefined && row.part?.tab ? row.part : undefined, hears ? f?.times : row.times) }; if (!now || now.removed || !Object.keys(got).length) return;
+    const r = got.sheet ? library.put({ id, ...got }) : library.tuck(id, got); if (got.sheet) { fresh.set(id, r); later(); } if (song.id === id && mode === 'songs' && !$('#detail').hidden && !$('#sheet-text') && !$('.working')) { const y = sheet.scroll; open(library.playable(r), goBack); sheet.scroll = y; }
   } finally { enriching.delete(id); }
 }
 function stuck(why, again) { const w = $('.working'); w.classList.remove('working'); w.textContent = why; $('#detail .acts').innerHTML = again ? '<button class="main" data-again>Try again</button>' : '<button class="soft" data-type>Type the chords</button><button class="main" data-list>Choose another</button>'; rest(28); }
