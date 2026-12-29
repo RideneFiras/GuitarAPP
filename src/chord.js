@@ -43,3 +43,14 @@ export function findChord(buf, sr, { shapes = {}, capo = 0, want, tell } = {}) {
   if (best.name === 'open' || best.score < (wanted ? 0.76 : 0.8) || missing.length > (upper.length > 3 ? 1 : 0) + (wanted ? 1 : 0)) return null;
   return { name: best.name, score: best.score };
 }
+const profile = (e) => { const top = Math.max(...e, 1e-9); return unit(e.map((x) => (x > top * 0.02 ? Math.sqrt(x / top) : 0))); };
+/**
+ * Were exactly these strings struck? `now` and `before` are energies() after and just before the strum, so what was still
+ * ringing counts less. The wanted shape has to beat the same shape a few frets away and the song's other shapes.
+ * Returns { ok, best } with the id of the most likely other shape.
+ */
+export function together(now, before, want, others, sr) {
+  const fits = [0.85, 0.4, 0].map((k) => profile(now.map((x, i) => Math.max(0, x - k * (before?.[i] ?? 0))))), score = (id, frets) => { const v = template(id, frets, 0, sr).v; return Math.max(...fits.map((h) => v.reduce((s, x, i) => s + x * h[i], 0))); };
+  const mine = score(want.id, want.frets), real = want.frets.filter((f) => f !== null), rivals = [-3, -2, -1, 1, 2, 3, 5].filter((d) => Math.min(...real) + d >= 0).map((d) => [null, score(`${want.id}${d}`, want.frets.map((f) => (f === null ? null : f + d)))]);
+  Object.entries(others).forEach(([id, frets]) => id !== want.id && rivals.push([id, score(id, frets)])); const best = rivals.sort((a, b) => b[1] - a[1])[0] ?? [null, 0]; return { ok: (mine > (real.length > 3 ? 0.6 : 0.66) && mine >= best[1] - (real.length > 3 ? 0.045 : 0.02)) || (mine > 0.55 && mine > best[1] + 0.05), best: best[0], mine, next: best[1] };
+}

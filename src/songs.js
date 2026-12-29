@@ -26,5 +26,6 @@ export const SONGS = [
   { id: 'rising', title: 'House of the Rising Sun', by: 'Traditional', bpm: 90, tint: '#5b4a66', chords: chords('Am C D F Am C E E Am C D F Am E Am E', 3) },
   { id: 'twinkle', title: 'Twinkle, Twinkle, Little Star', by: 'Traditional', bpm: 100, tint: '#8a6a2a', notes: [...twinkle, ...twinkleMid, ...twinkleMid, ...twinkle] },
 ];
-export const LEVELS = [['notes', 'Single notes'], ['chords', 'Easy chords'], ['full', 'As written']];
-export const levelsOf = (s) => LEVELS.filter(([k]) => s[k]).map(([k, t]) => [k, s.mine && k === 'notes' ? 'Picking' : t]);
+export const LEVELS = [['riff', 'Riff'], ['notes', 'Single notes'], ['chords', 'Easy chords'], ['full', 'As written']];
+const SHORT = { chords: 'Easy', full: 'Written' }; // four names have to fit side by side
+export const levelsOf = (s) => LEVELS.filter(([k]) => s[k]).map(([k, t], _, all) => [k, s.mine && k === 'notes' ? 'Picking' : all.length > 3 ? SHORT[k] ?? t : t]);

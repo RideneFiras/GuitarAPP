@@ -1,5 +1,5 @@
 import { PitchDetector } from 'pitchy';
-import { energies, findChord, LOW, WINDOW } from './chord.js';
+import { energies, findChord, LOW, together, WINDOW } from './chord.js';
 // Turns raw pitch readings into steady, forgiving answers. Pure logic, so it can be tested without a microphone.
 export const GOOD = 8, LEAVE = 14, NEAR = 25, FAR = 34; // cents: in tune up to GOOD, until past LEAVE; "a bit" up to NEAR, until past FAR
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -71,6 +71,16 @@ export class Picks {
   }
 }
 
+/** Follows two or more strings struck together, in a riff: one answer per strum. */
+export class Grips {
+  struck = -1e9; before = null; last = null; hits = 0; live = false; name = null;
+  strum(t) { this.struck = t; this.before = this.last; this.hits = 0; this.live = true; }
+  feed(now, job, t, rate) {
+    const since = t - this.struck; if (!this.live) this.last = now; if (!job || !this.live || since < 70) return null; const r = together(now, this.before, job.want, job.shapes, rate);
+    if (r.ok) { if (++this.hits < 2) return null; this.live = false; this.last = now; return 'right'; } this.hits = 0; if (since > 420) { this.live = false; this.last = now; this.name = r.best; return 'wrong'; } return null;
+  }
+}
+
 /** Follows chords while they ring. The next chord counts as soon as it is heard; the same chord again needs a new strum. */
 export class Chords {
   hits = 0; fresh = true; done = null; struck = -1e9; told = true;
@@ -84,21 +94,24 @@ export class Chords {
 /**
  * The whole ear: give it the latest WINDOW samples about 40 times a second and it says what happened.
  * `job` is { kind: 'tune' } | { kind: 'note', want } | { kind: 'chord', want, shapes, capo }
- * | { kind: 'pick', want, among } | { kind: 'wait' }, which only notices strums.
+ * | { kind: 'pick', want, among } | { kind: 'together', want: { id, frets }, shapes } | { kind: 'riff', want, among }: single notes, while earlier ones may still ring | { kind: 'wait' }, which only notices strums.
  */
 const SHORT = 4096;
 export class Ear {
   constructor(rate, open) { this.rate = rate; this.tuner = new Tuner(open); this.det = PitchDetector.forFloat32Array(SHORT); this.reset(); }
-  reset() { this.strums = new Strums(); this.melody = new Melody(); this.chords = new Chords(); this.picks = new Picks(); this.tick = 0; }
+  reset() { this.strums = new Strums(); this.melody = new Melody(); this.chords = new Chords(); this.picks = new Picks(); this.grips = new Grips(); this.tick = 0; }
   /** Forget everything, and let nothing count until a string is struck. */
   deafen() { this.reset(); for (const f of [this.melody, this.chords]) { f.fresh = false; f.done = ANY; } }
   hear(buf, t, job, tell) {
     let e = 0; for (let i = buf.length - 2048; i < buf.length; i++) e += buf[i] * buf[i]; const level = Math.sqrt(e / 2048), out = { level, struck: this.strums.feed(level, t), pitch: null, tune: null, verdict: null };
-    if (out.struck) { this.melody.pluck(); this.chords.strum(t); this.picks.strum(t); } const loud = level > Math.max(0.0006, this.strums.room * 1.3);
+    if (out.struck) { this.melody.pluck(); this.chords.strum(t); this.picks.strum(t); this.grips.strum(t); } const loud = level > Math.max(0.0006, this.strums.room * 1.3);
+    if (job.kind === 'together' || job.picking) { const now = this.tick % 2 === 0 && energies(buf, this.rate), mine = job.kind === 'together'; if (now) { out.verdict = this.grips.feed(now, mine ? job : null, t, this.rate); if (out.verdict === 'wrong') out.name = this.grips.name; this.picks.feed(now, null, [], t); if (mine) this.picks.live = false; } if (mine) { this.tick++; return out; } }
     if (job.kind === 'pick' || job.picking) { const now = this.tick++ % 2 === 0 && energies(buf, this.rate); if (now) { const v = this.picks.feed(now, job.want, job.among ?? [], t); if (job.kind === 'pick') out.verdict = v; } return out; }
     if (job.kind === 'wait') return out; if (job.kind === 'chord') { if (this.tick++ % 2 === 0) { const c = loud ? findChord(buf, this.rate, { ...job, tell }) : null; out.name = c?.name ?? null; out.verdict = this.chords.feed(out.name, job.want, t); } return out; }
+    const now = job.kind === 'riff' && this.tick++ % 2 === 0 ? energies(buf, this.rate) : null, added = now && this.picks.feed(now, job.want, job.among, t); // two ways of listening: the pitch, and what a pluck added to the ringing
     if (loud) { const [f, clarity] = this.det.findPitch(buf.subarray(buf.length - SHORT), this.rate); if (clarity > 0.86 && f > 60 && f < 1100) out.pitch = { hz: f, exact: 69 + 12 * Math.log2(f / 440), clarity, level }; }
-    if (job.kind === 'tune') out.tune = this.tuner.feed(out.pitch, t); if (job.kind === 'note') out.verdict = this.melody.feed(out.pitch, job.want); return out;
+    if (job.kind === 'tune') out.tune = this.tuner.feed(out.pitch, t); if (job.kind === 'note') out.verdict = this.melody.feed(out.pitch, job.want);
+    if (job.kind === 'riff') { if (now) this.grips.last = now; const m = this.melody.feed(out.pitch, job.want); if (added === 'right' || m === 'right') { out.verdict = 'right'; this.picks.live = this.grips.live = false; Object.assign(this.melody, { done: job.want, fresh: false, held: 0 }); } else if (added === 'wrong') out.verdict = 'wrong'; } return out;
   }
 }
 export { WINDOW };

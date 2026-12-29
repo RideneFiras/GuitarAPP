@@ -21,11 +21,12 @@ export class Lanes {
     for (let i = Math.max(0, this.at - 2); i < steps.length; i++) {
       const s = steps[i], r = rows[i], bottom = line - (r.y - this.scroll) - 4, top = bottom - r.h + 7; if (bottom < 0) break; if (top > line) continue; const done = i < this.at || (i === this.at && this.on) || this.flash.some((f) => f.i === i), cur = i === this.at && !done, bad = cur && now - this.bad < 400;
       g.globalAlpha = done ? 0.95 : cur ? 1 : 0.86; g.fillStyle = done ? '#74d38d' : bad ? '#ff8a75' : cur ? '#fff' : '#cfcdc6'; const dx = cur ? shake : 0, seen = Math.min(bottom, line), mid = Math.max(top + 24, Math.min(seen - 24, (top + seen) / 2));
-      if (s.chord) { const l = x(s.low ?? 6) - gap * 0.42, e = x(1) + gap * 0.42; box(l + dx, top, e - l, bottom - top, 12); g.fillStyle = '#121212'; g.font = `800 ${Math.min(34, gap * 0.8)}px ${BIG}`; g.fillText(s.chord, (l + e) / 2 + dx, mid); }
+      if (s.grip) { const on = s.grip.frets.map((f, k) => [6 - k, f]).filter((q) => q[1] !== null), l = x(on[0][0]) - gap * 0.45, e = x(on.at(-1)[0]) + gap * 0.45; box(l + dx, top, e - l, bottom - top, 9); g.fillStyle = '#121212'; g.font = `800 ${Math.min(26, gap * 0.62)}px ${BIG}`; for (const [n, f] of on) g.fillText(f, x(n) + dx, mid); }
+      else if (s.chord) { const l = x(s.low ?? 6) - gap * 0.42, e = x(1) + gap * 0.42; box(l + dx, top, e - l, bottom - top, 12); g.fillStyle = '#121212'; g.font = `800 ${Math.min(34, gap * 0.8)}px ${BIG}`; g.fillText(s.chord, (l + e) / 2 + dx, mid); }
       else { box(x(s.string) - gap * 0.45 + dx, top, gap * 0.9, bottom - top, 9); g.fillStyle = '#121212'; g.font = `800 ${Math.min(26, gap * 0.62)}px ${BIG}`; g.fillText(s.fret, x(s.string) + dx, mid);
         if (s.hold && (s.first || !i)) { g.fillStyle = '#fff'; g.textAlign = 'right'; g.font = `800 ${Math.min(24, gap * 0.56)}px ${BIG}`; g.fillText(s.hold, x(6) - gap * 0.75, mid); g.textAlign = 'center'; } }
     }
     g.restore(); g.globalAlpha = 1; g.fillStyle = '#fff'; g.fillRect(x(6) - gap * 0.6, line - 2, gap * 6.2, 4);
-    for (const f of this.flash) { const s = steps[f.i], q = (now - f.t) / 420, on = s.chord ? [1, 2, 3, 4, 5, 6].filter((n) => n <= (s.low ?? 6)) : [s.string]; g.strokeStyle = `rgba(116,211,141,${1 - q})`; g.lineWidth = 4 * (1 - q) + 0.5; for (const n of on) { g.beginPath(); g.arc(x(n), line, 8 + q * 34, 0, 7); g.stroke(); } }
+    for (const f of this.flash) { const s = steps[f.i], q = (now - f.t) / 420, on = s.grip ? s.grip.frets.flatMap((v, k) => (v === null ? [] : [6 - k])) : s.chord ? [1, 2, 3, 4, 5, 6].filter((n) => n <= (s.low ?? 6)) : [s.string]; g.strokeStyle = `rgba(116,211,141,${1 - q})`; g.lineWidth = 4 * (1 - q) + 0.5; for (const n of on) { g.beginPath(); g.arc(x(n), line, 8 + q * 34, 0, 7); g.stroke(); } }
   }
 }

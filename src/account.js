@@ -42,6 +42,9 @@ const COLUMNS = { progress: 'song,level,at,finished,played_at', songs: 'id,title
 export async function pull(table) {
   if (!user) return []; const { data, error } = await (await db()).from(table).select(COLUMNS[table]); if (error) throw error; return data;
 }
+/** Songs with a guitar part, as [id, artist, title, genre, level]; empty for accounts that may not read them. */
+export async function partsIndex() { const { data, error } = await (await db()).rpc('parts_index'); if (error) throw error; return data ?? []; }
+export async function part(id) { const { data, error } = await (await db()).from('parts').select('id,bpm,down,colour,riff,cuts,tab').eq('id', id).maybeSingle(); if (error) throw error; return data; }
 export async function push(table, rows) {
   if (!user || !rows.length) return; const { error } = await (await db()).from(table).upsert(rows.map((r) => ({ ...Object.fromEntries(COLUMNS[table].split(',').map((k) => [k, r[k]])), user_id: user.id }))); if (error) throw error;
 }

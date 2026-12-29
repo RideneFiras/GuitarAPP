@@ -1,11 +1,14 @@
 // Songs the person added. Kept on the device first, then with their account.
 import { nameFrom, read, shapeOf, simplify } from './shapes.js';
+import { unpack } from './parts.js';
 const KEY = 'again-songs', TINTS = ['#2b7870', '#a8453a', '#3d5a78', '#4d6b3f', '#5b4a66', '#8a6a2a'];
 const CAPO = 'again-no-capo'; export const hasCapo = () => { try { return localStorage.getItem(CAPO) !== '1'; } catch { return true; } }, haveCapo = (yes) => (yes ? localStorage.removeItem(CAPO) : localStorage.setItem(CAPO, '1'));
 export const all = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 export const save = (songs) => { try { localStorage.setItem(KEY, JSON.stringify(songs)); } catch { /* private mode */ } };
 export function put(song) { const row = { removed: false, sheet: [], ...all()[song.id], ...song, updated_at: new Date().toISOString() }; save({ ...all(), [song.id]: row }); return row; }
-export const mergeSongs = (mine, theirs) => { const out = { ...mine }; for (const r of theirs) if (!out[r.id] || Date.parse(r.updated_at) > Date.parse(out[r.id].updated_at)) out[r.id] = r; return out; };
+/** Remembers something found out about a song, without making it count as a change by the player. */
+export function tuck(id, found) { const s = all()[id]; if (!s) return null; const row = { ...s, ...found }; save({ ...all(), [id]: row }); return row; }
+export const mergeSongs = (mine, theirs) => { const out = { ...mine }; for (const r of theirs) if (!out[r.id] || Date.parse(r.updated_at) > Date.parse(out[r.id].updated_at)) out[r.id] = { ...out[r.id], ...r }; return out; };
 
 /** Bass note, then the three high strings, with the chord held down. */
 const picked = (chord, part) => { const { frets, fingers } = shapeOf(chord), low = frets.findIndex((f) => f !== null); return [...new Set([low, 3, 4, 5])].filter((i) => frets[i] !== null).map((i, k) => ({ string: 6 - i, fret: frets[i], finger: fingers[i], hold: chord, first: !k, beats: 0.5, part })); };
@@ -15,6 +18,7 @@ const picked = (chord, part) => { const { frets, fingers } = shapeOf(chord), low
  */
 export function playable(row, withCapo = hasCapo()) {
   const base = { id: row.id, title: row.title, by: row.artist, cover: row.cover, url: row.url, bpm: 88, tint: TINTS[[...row.id].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS.length], mine: true, preview: row.preview, times: row.times, heard: row.sheet[0] === '~' };
+  if (row.part?.tab) { const p = unpack(row.part); Object.assign(base, { riff: p.steps, main: p.main, sections: p.sections, riffBpm: row.part.bpm, down: row.part.down }); } else if (row.part?.off) base.offKey = true;
   let on = 0, part = ''; const all = []; for (const n of row.sheet) { const c = /^capo:(\d+)$/.exec(n); if (c) on = +c[1]; else if (n[0] === '§') part = n.slice(1); else if (shapeOf(n)) all.push({ chord: n, part }); }
   if (!all.length) return base; const wants = !!on || simplify(all.map((a) => a.chord)).capo > 0; // could a capo be used here at all?
   if (!withCapo && on) { all.forEach((a) => { const c = read(a.chord); a.chord = nameFrom(c.root + on, c.kind); }); on = 0; } // as written, at the recording's pitch
