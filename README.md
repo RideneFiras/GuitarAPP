@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://guitarapp-preview.vercel.app"><img src="docs/screens/hero.png" alt="again. You used to play. Pick it up again. Three phones show a song page, a riff being played and the tuner."></a>
+  <a href="https://guitarapp-preview.vercel.app"><img src="docs/screens/hero.png" alt="again. You used to play. Pick it up again. Three phones show the page of a song from Spotify, a riff being played and a list of Spotify playlists."></a>
 </p>
 
 <p align="center"><b><a href="https://guitarapp-preview.vercel.app">Open the app</a></b> on your phone, then Share > Add to Home Screen.</p>
@@ -32,12 +32,17 @@ Connect Spotify and choose from your playlists. The app finds the chords by itse
 
 ## A look around
 
-| Find a song | Learn the riff | Play the chords | Tune up |
+| Bring your playlists | Keep your songs | Pick a level | Strum along |
 | --- | --- | --- | --- |
-| <img src="docs/screens/browse.png" width="200" alt="Coloured tiles for each genre under a search field"> | <img src="docs/screens/song.png" width="200" alt="Song page for Für Elise with the main riff written as tab"> | <img src="docs/screens/chords.png" width="200" alt="A C chord waiting to be strummed, with the fingers shown on the neck"> | <img src="docs/screens/tuner.png" width="200" alt="Tuner showing the A string in tune"> |
-| By genre, artist or difficulty | The main riff first, then the rest in short sections | From easy chords to the way it was written | Follows the peg while you turn it |
+| <img src="docs/screens/playlists.png" width="200" alt="Spotify playlists with their covers, ready to choose songs from"> | <img src="docs/screens/yours.png" width="200" alt="A list of saved songs with their album covers"> | <img src="docs/screens/cover.png" width="200" alt="Song page for Alright by Kendrick Lamar, with levels and a Play button"> | <img src="docs/screens/strum.png" width="200" alt="An E minor chord waiting to be strummed, with the fingers shown on the neck"> |
+| Straight from Spotify | On every device you sign in to | From one string to the way it was written | The next chord waits for you |
 
-The pictures show public-domain music. The library of guitar parts is private, see [Guitar parts](#guitar-parts); everything else is open to anyone, and six traditional songs are built in.
+| Find something new | Learn the riff | Play it | Tune up |
+| --- | --- | --- | --- |
+| <img src="docs/screens/browse.png" width="200" alt="Coloured tiles for each genre under a search field"> | <img src="docs/screens/song.png" width="200" alt="Song page for Für Elise with the main riff written as tab"> | <img src="docs/screens/riff.png" width="200" alt="Notes of Für Elise falling towards the line"> | <img src="docs/screens/tuner.png" width="200" alt="Tuner showing the A string in tune"> |
+| By genre, artist or difficulty | The main riff first, then short sections | Right notes move the song on | Follows the peg while you turn it |
+
+The playlists and songs are from a real account; the riff is public-domain music. The library of guitar parts is private, see [Guitar parts](#guitar-parts); everything else is open to anyone, and six traditional songs are built in.
 
 ## How it works
 
@@ -67,7 +72,7 @@ npm install
 npm run dev              # http://127.0.0.1:5280
 npm test                 # unit tests, including the pretend guitar player
 npm run check            # behaviour checks in a browser, with npm run dev running
-node scripts/screens.mjs # takes the pictures above again
+node scripts/screens.mjs # takes the riff and tuner pictures again
 ```
 
 Built with plain JavaScript modules, Vite, WebGL2, Web Audio, [pitchy](https://github.com/ianprime0509/pitchy) and Supabase. The keys in `src/account.js` and `src/spotify.js` are public ones; access rules live in `supabase/migrations/`.
