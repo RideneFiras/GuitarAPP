@@ -34,12 +34,12 @@ Connect Spotify and choose from your playlists. The app finds the chords by itse
 
 | Bring your playlists | Keep your songs | Pick a level | Strum along |
 | --- | --- | --- | --- |
-| <img src="docs/screens/playlists.png" width="200" alt="Spotify playlists with their covers, ready to choose songs from"> | <img src="docs/screens/yours.png" width="200" alt="A list of saved songs with their album covers"> | <img src="docs/screens/cover.png" width="200" alt="Song page for Alright by Kendrick Lamar, with levels and a Play button"> | <img src="docs/screens/strum.png" width="200" alt="An E minor chord waiting to be strummed, with the fingers shown on the neck"> |
+| <img src="docs/screens/playlists.png" width="170" alt="Spotify playlists with their covers, ready to choose songs from"> | <img src="docs/screens/yours.png" width="170" alt="A list of saved songs with their album covers"> | <img src="docs/screens/cover.png" width="170" alt="Song page for Alright by Kendrick Lamar, with levels and a Play button"> | <img src="docs/screens/strum.png" width="170" alt="An E minor chord waiting to be strummed, with the fingers shown on the neck"> |
 | Straight from Spotify | On every device you sign in to | From one string to the way it was written | The next chord waits for you |
 
 | Find something new | Learn the riff | Play it | Tune up |
 | --- | --- | --- | --- |
-| <img src="docs/screens/browse.png" width="200" alt="Coloured tiles for each genre under a search field"> | <img src="docs/screens/song.png" width="200" alt="Song page for Für Elise with the main riff written as tab"> | <img src="docs/screens/riff.png" width="200" alt="Notes of Für Elise falling towards the line"> | <img src="docs/screens/tuner.png" width="200" alt="Tuner showing the A string in tune"> |
+| <img src="docs/screens/browse.png" width="170" alt="Coloured tiles for each genre under a search field"> | <img src="docs/screens/song.png" width="170" alt="Song page for Für Elise with the main riff written as tab"> | <img src="docs/screens/riff.png" width="170" alt="Notes of Für Elise falling towards the line"> | <img src="docs/screens/tuner.png" width="170" alt="Tuner showing the A string in tune"> |
 | By genre, artist or difficulty | The main riff first, then short sections | Right notes move the song on | Follows the peg while you turn it |
 
 The playlists and songs are from a real account; the riff is public-domain music. The library of guitar parts is private, see [Guitar parts](#guitar-parts); everything else is open to anyone, and six traditional songs are built in.
