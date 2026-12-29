@@ -20,7 +20,7 @@
 
 There is a guitar in the corner of your room. You knew a few songs once. **again** gets you from there to playing something you love, without videos to pause or tab to decode.
 
-Pick a song. The notes fall down the strings and stop at the line. Play the right one and the song moves on. Play a wrong one and it waits for you.
+**Connect your Spotify and pick from your own playlists.** The app finds the chords. The notes fall down the strings and stop at the line. Play the right one and the song moves on. Play a wrong one and it waits for you.
 
 <img src="docs/screens/play.gif" width="300" align="right" alt="Notes of Für Elise fall down the strings, turn green when they are played, and one wrong string makes the note shake red.">
 
